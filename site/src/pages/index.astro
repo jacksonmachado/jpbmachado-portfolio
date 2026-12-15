@@ -5,6 +5,7 @@ import CartaoProjeto from '../components/CartaoProjeto.astro';
 import PreviaConciliacao from '../components/PreviaConciliacao.astro';
 import ListaNotas from '../components/ListaNotas.astro';
 import { buscarProjetos, buscarNotas, temPagina } from '../dados/colecoes';
+import { foto } from '../dados/perfil';
 
 // Projetos e notas vêm dos arquivos em src/content/
 const projetos = await buscarProjetos();
@@ -44,7 +45,7 @@ const notasRecentes = (await buscarNotas()).slice(0, 3);
 
   <section class="container secao grade-sobre">
     <div class="caixa sobre">
-      <div class="foto mono" role="img" aria-label="Espaço para a foto de Jackson">foto</div>
+      {foto && <img class="foto foto-pb" src={foto} alt="Foto de Jackson Machado" width="112" height="112" />}
       <div>
         <h2><a href="/sobre">Sobre</a></h2>
         <p>

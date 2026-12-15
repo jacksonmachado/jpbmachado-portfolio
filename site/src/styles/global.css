@@ -211,6 +211,12 @@ h3 {
   justify-content: center;
 }
 
+/* Foto real: preto e branco, recortada no quadrado */
+.foto-pb {
+  object-fit: cover;
+  filter: grayscale(100%);
+}
+
 /* Texto só para leitores de tela */
 .sr-only {
   position: absolute;

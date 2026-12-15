@@ -32,8 +32,9 @@ O site mostra projetos práticos de contabilidade (conciliação, tributos, aná
 - **Integração Python → site:** os scripts rodam **localmente** e salvam resultados em JSON/CSV em `site/public/data/`, que o Astro lê. Não configurar Python no ambiente de publicação.
 - **Demonstrações interativas:** JavaScript no navegador ou Pyodide (Python no navegador), quando fizer sentido. Sem servidor Python.
 - **Código:** GitHub, usuário `jacksonmachado`.
-- **Hospedagem:** Cloudflare Pages ou Vercel. **Ainda não decidido** — não use recursos exclusivos de uma das duas até a decisão. Funções de servidor (ex.: formulário de contato) só depois da decisão.
-- **Domínio:** `jpbmachado.com.br`.
+- **Hospedagem:** **Cloudflare Pages** (decidido em 15/12/2026), ligada ao GitHub: cada push na `main` publica o site; outras branches geram endereços de prévia. Funções de servidor (ex.: formulário de contato) só quando houver necessidade, usando recursos da Cloudflare.
+- **Marcadores no ar:** textos com `[MARCADOR]` não aparecem no site publicado; cada página esconde o trecho até ele ser preenchido.
+- **Domínio:** `jpbmachado.com.br` (comprado na Hostinger; DNS a ser gerenciado pela Cloudflare).
 
 ## 5. Estrutura de pastas
 

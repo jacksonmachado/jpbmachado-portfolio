@@ -1,9 +1,15 @@
 // Funções de apoio para buscar projetos e notas já ordenados.
 import { getCollection, type CollectionEntry } from 'astro:content';
+import { temMarcador } from './marcadores';
 
-// Projeto "planejado" ainda não tem página própria; os outros têm.
+// Um projeto ganha página própria quando:
+// - não está "planejado"; e
+// - o texto da página não tem mais marcadores a preencher.
+// Assim que você terminar de escrever, a página aparece sozinha.
 export function temPagina(projeto: CollectionEntry<'projetos'>) {
-  return projeto.data.status !== 'planejado';
+  const { status, descricao, usoIA } = projeto.data;
+  if (status === 'planejado') return false;
+  return ![projeto.body, descricao, usoIA].some(temMarcador);
 }
 
 export async function buscarProjetos() {

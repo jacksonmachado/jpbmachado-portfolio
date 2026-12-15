@@ -1,20 +1,21 @@
 ---
 // Página /sobre: formação, interesses, trajetória, foto e método.
-// Os itens entre colchetes são marcadores para Jackson preencher.
+// Foto, instituição e trajetória ficam em src/dados/perfil.ts.
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { foto, instituicao, trajetoria as todaTrajetoria } from '../dados/perfil';
+import { temMarcador } from '../dados/marcadores';
+
+// Só entram itens da trajetória já preenchidos (sem marcadores).
+const trajetoria = todaTrajetoria.filter((t) => !temMarcador(t.quando) && !temMarcador(t.oque));
+const formacao = temMarcador(instituicao)
+  ? 'Graduação em Ciências Contábeis, em andamento.'
+  : `Graduação em Ciências Contábeis — ${instituicao}, em andamento.`;
 
 const interesses = [
   'conciliação e rotinas de fechamento',
   'tributos e reforma tributária',
   'análise de demonstrações contábeis',
   'automação com Excel e Python',
-];
-
-// Linha do tempo: do mais recente para o mais antigo.
-const trajetoria = [
-  { quando: '[ANO]', oque: 'Início deste portfólio e do primeiro projeto: conciliação bancária automatizada.' },
-  { quando: '[ANO]', oque: '[MARCO] Ex.: primeiro contato com Python ou com uma disciplina que marcou.' },
-  { quando: '[ANO]', oque: 'Início do curso de Ciências Contábeis.' },
 ];
 
 const metodo = [
@@ -30,7 +31,7 @@ const metodo = [
   descricao="Jackson Machado, estudante de Ciências Contábeis: formação, interesses e método de trabalho."
 >
   <header class="container cabecalho-pagina apresentacao">
-    <div class="foto mono" role="img" aria-label="Espaço para a foto de Jackson">foto</div>
+    {foto && <img class="foto foto-pb" src={foto} alt="Foto de Jackson Machado" width="112" height="112" />}
     <div>
       <h1>Sobre</h1>
       <p>
@@ -44,7 +45,7 @@ const metodo = [
   <div class="container grade-duas">
     <section class="caixa" aria-labelledby="formacao">
       <h2 id="formacao">Formação</h2>
-      <p>Graduação em Ciências Contábeis — [INSTITUIÇÃO], em andamento.</p>
+      <p>{formacao}</p>
     </section>
 
     <section class="caixa" aria-labelledby="interesses">
@@ -55,19 +56,21 @@ const metodo = [
     </section>
   </div>
 
-  <section class="container secao" aria-labelledby="trajetoria">
-    <h2 id="trajetoria">Trajetória</h2>
-    <ol class="linha-tempo">
-      {
-        trajetoria.map((t) => (
-          <li>
-            <span class="mono quando">{t.quando}</span>
-            <p>{t.oque}</p>
-          </li>
-        ))
-      }
-    </ol>
-  </section>
+  {
+    trajetoria.length > 0 && (
+      <section class="container secao" aria-labelledby="trajetoria">
+        <h2 id="trajetoria">Trajetória</h2>
+        <ol class="linha-tempo">
+          {trajetoria.map((t) => (
+            <li>
+              <span class="mono quando">{t.quando}</span>
+              <p>{t.oque}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+    )
+  }
 
   <section class="container secao" aria-labelledby="metodo">
     <h2 id="metodo">Método de trabalho</h2>
@@ -100,11 +103,6 @@ const metodo = [
     display: flex;
     gap: 24px;
     align-items: flex-start;
-  }
-
-  /* Foto em preto e branco quando a imagem for colocada */
-  .apresentacao .foto {
-    filter: grayscale(100%);
   }
 
   .grade-duas {
