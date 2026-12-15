@@ -1,0 +1,25 @@
+---
+// Página /notas: textos curtos de estudo, com data.
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ListaNotas from '../components/ListaNotas.astro';
+import { buscarNotas } from '../dados/colecoes';
+
+const notas = await buscarNotas();
+---
+
+<BaseLayout
+  titulo="Notas — Jackson Machado"
+  descricao="Notas curtas de estudo sobre contabilidade, tributos e automação."
+>
+  <header class="container cabecalho-pagina">
+    <h1>Notas</h1>
+    <p>
+      Textos curtos de estudo: o que eu li, testei ou entendi melhor. Fontes citadas e data de
+      consulta quando a regra puder mudar.
+    </p>
+  </header>
+
+  <section class="container secao" aria-label="Lista de notas">
+    <ListaNotas notas={notas} mostrarResumo />
+  </section>
+</BaseLayout>

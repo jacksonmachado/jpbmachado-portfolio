@@ -1,0 +1,67 @@
+---
+// Lista de notas (título + data). Usada na página inicial e em /notas.
+import type { CollectionEntry } from 'astro:content';
+import { formatarData } from '../dados/colecoes';
+
+interface Props {
+  notas: CollectionEntry<'notas'>[];
+  mostrarResumo?: boolean;
+}
+
+const { notas, mostrarResumo = false } = Astro.props;
+---
+
+{
+  notas.length === 0 ? (
+    <p class="vazio">Nenhuma nota publicada ainda. As primeiras chegam junto com os projetos.</p>
+  ) : (
+    <ul class="lista-notas">
+      {notas.map((n) => (
+        <li>
+          <div>
+            <span class="titulo">{n.data.titulo}</span>
+            {mostrarResumo && n.data.resumo && <p class="resumo">{n.data.resumo}</p>}
+          </div>
+          <time class="mono data" datetime={n.data.data.toISOString().slice(0, 10)}>
+            {formatarData(n.data.data)}
+          </time>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+<style>
+  .lista-notas {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 16px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--borda);
+  }
+
+  .resumo {
+    margin: 4px 0 0;
+    color: var(--texto-2);
+  }
+
+  .data {
+    color: var(--discreto);
+    font-size: 13px;
+  }
+
+  .vazio {
+    margin: 0;
+    padding: 20px;
+    border: 1px dashed var(--borda-forte);
+    border-radius: 10px;
+    color: var(--texto-2);
+  }
+</style>

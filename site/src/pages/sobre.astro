@@ -1,0 +1,189 @@
+---
+// Página /sobre: formação, interesses, trajetória, foto e método.
+// Os itens entre colchetes são marcadores para Jackson preencher.
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const interesses = [
+  'conciliação e rotinas de fechamento',
+  'tributos e reforma tributária',
+  'análise de demonstrações contábeis',
+  'automação com Excel e Python',
+];
+
+// Linha do tempo: do mais recente para o mais antigo.
+const trajetoria = [
+  { quando: '[ANO]', oque: 'Início deste portfólio e do primeiro projeto: conciliação bancária automatizada.' },
+  { quando: '[ANO]', oque: '[MARCO] Ex.: primeiro contato com Python ou com uma disciplina que marcou.' },
+  { quando: '[ANO]', oque: 'Início do curso de Ciências Contábeis.' },
+];
+
+const metodo = [
+  { titulo: 'Dados fictícios ou públicos', texto: 'Nunca uso dados de clientes, empregadores ou terceiros. Cada projeto diz de onde vêm os dados.' },
+  { titulo: 'Premissas e fontes à vista', texto: 'Normas e fontes citadas, com data de consulta quando a regra pode mudar.' },
+  { titulo: 'Limitações declaradas', texto: 'Todo projeto diz o que o modelo não cobre.' },
+  { titulo: 'Erros corrigidos em público', texto: 'Quando encontro um erro relevante, corrijo e registro a correção.' },
+];
+---
+
+<BaseLayout
+  titulo="Sobre — Jackson Machado"
+  descricao="Jackson Machado, estudante de Ciências Contábeis: formação, interesses e método de trabalho."
+>
+  <header class="container cabecalho-pagina apresentacao">
+    <div class="foto mono" role="img" aria-label="Espaço para a foto de Jackson">foto</div>
+    <div>
+      <h1>Sobre</h1>
+      <p>
+        Sou Jackson Machado, estudante de Ciências Contábeis. Uso este site para aprender em público:
+        cada projeto é um exercício prático, com dados fictícios ou públicos, feito com Excel e
+        Python.
+      </p>
+    </div>
+  </header>
+
+  <div class="container grade-duas">
+    <section class="caixa" aria-labelledby="formacao">
+      <h2 id="formacao">Formação</h2>
+      <p>Graduação em Ciências Contábeis — [INSTITUIÇÃO], em andamento.</p>
+    </section>
+
+    <section class="caixa" aria-labelledby="interesses">
+      <h2 id="interesses">Interesses</h2>
+      <ul class="lista-simples">
+        {interesses.map((i) => <li>{i}</li>)}
+      </ul>
+    </section>
+  </div>
+
+  <section class="container secao" aria-labelledby="trajetoria">
+    <h2 id="trajetoria">Trajetória</h2>
+    <ol class="linha-tempo">
+      {
+        trajetoria.map((t) => (
+          <li>
+            <span class="mono quando">{t.quando}</span>
+            <p>{t.oque}</p>
+          </li>
+        ))
+      }
+    </ol>
+  </section>
+
+  <section class="container secao" aria-labelledby="metodo">
+    <h2 id="metodo">Método de trabalho</h2>
+    <div class="grade-metodo">
+      {
+        metodo.map((m) => (
+          <div class="cartao item-metodo">
+            <h3>{m.titulo}</h3>
+            <p>{m.texto}</p>
+          </div>
+        ))
+      }
+    </div>
+  </section>
+
+  <section class="container secao" aria-labelledby="uso-ia">
+    <div class="caixa">
+      <h2 id="uso-ia">Uso de IA</h2>
+      <p>
+        IA como tutora e revisora. Uso IA para tirar dúvidas, revisar textos e código e construir o
+        layout deste site. Os projetos são meus: a lógica, as premissas e as análises eu escrevo e
+        consigo explicar linha por linha. Cada projeto declara como a IA foi usada.
+      </p>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .apresentacao {
+    display: flex;
+    gap: 24px;
+    align-items: flex-start;
+  }
+
+  /* Foto em preto e branco quando a imagem for colocada */
+  .apresentacao .foto {
+    filter: grayscale(100%);
+  }
+
+  .grade-duas {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+    gap: 16px;
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+
+  .lista-simples {
+    margin: 0;
+    padding-left: 20px;
+    color: var(--texto-2);
+  }
+
+  .linha-tempo {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 0 20px;
+    border-left: 1px solid var(--borda-forte);
+  }
+
+  .linha-tempo li {
+    position: relative;
+    padding: 0 0 24px;
+  }
+
+  .linha-tempo li:last-child {
+    padding-bottom: 0;
+  }
+
+  /* Marcador da linha do tempo */
+  .linha-tempo li::before {
+    content: '';
+    position: absolute;
+    left: -25px;
+    top: 7px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--fundo);
+    border: 1px solid var(--destaque);
+  }
+
+  .quando {
+    font-size: 13px;
+    color: var(--destaque);
+  }
+
+  .linha-tempo p {
+    margin: 4px 0 0;
+    color: var(--texto-2);
+  }
+
+  .grade-metodo {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+    gap: 16px;
+  }
+
+  .item-metodo {
+    padding: 20px;
+  }
+
+  .item-metodo h3 {
+    margin: 0 0 8px;
+    font-size: 17px;
+  }
+
+  .item-metodo p {
+    margin: 0;
+    color: var(--texto-2);
+  }
+
+  @media (max-width: 640px) {
+    .apresentacao {
+      flex-direction: column;
+      gap: 16px;
+    }
+  }
+</style>

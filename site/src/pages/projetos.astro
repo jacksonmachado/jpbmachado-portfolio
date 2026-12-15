@@ -1,0 +1,80 @@
+---
+// Página /projetos: todos os projetos, com etiquetas e status.
+import BaseLayout from '../layouts/BaseLayout.astro';
+import CartaoProjeto from '../components/CartaoProjeto.astro';
+import { buscarProjetos } from '../dados/colecoes';
+
+const projetos = await buscarProjetos();
+---
+
+<BaseLayout
+  titulo="Projetos — Jackson Machado"
+  descricao="Projetos práticos de contabilidade com Excel, Python e dados fictícios ou públicos."
+>
+  <header class="container cabecalho-pagina">
+    <h1>Projetos</h1>
+    <p>
+      Exercícios práticos de contabilidade com dados fictícios ou públicos. Cada projeto traz
+      premissas, método, limitações e o que eu aprendi.
+    </p>
+  </header>
+
+  <section class="container secao" aria-label="Lista de projetos">
+    <div class="grade-projetos">
+      {projetos.map((p) => <CartaoProjeto {...p.data} />)}
+    </div>
+  </section>
+
+  <section class="container secao legenda" aria-labelledby="legenda-titulo">
+    <h2 id="legenda-titulo" class="mono">status</h2>
+    <dl>
+      <div>
+        <dt class="mono ativo">em andamento</dt>
+        <dd>sendo construído agora; pode mudar.</dd>
+      </div>
+      <div>
+        <dt class="mono">planejado</dt>
+        <dd>ideia definida, ainda não começado.</dd>
+      </div>
+      <div>
+        <dt class="mono ativo">concluído</dt>
+        <dd>publicado com resultado e limitações.</dd>
+      </div>
+    </dl>
+  </section>
+</BaseLayout>
+
+<style>
+  .legenda h2 {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--discreto);
+    margin-bottom: 12px;
+  }
+
+  dl {
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 32px;
+    font-size: 14px;
+  }
+
+  dl div {
+    display: flex;
+    gap: 8px;
+  }
+
+  dt {
+    color: var(--discreto);
+  }
+
+  dt.ativo {
+    color: var(--destaque);
+  }
+
+  dd {
+    margin: 0;
+    color: var(--texto-2);
+  }
+</style>

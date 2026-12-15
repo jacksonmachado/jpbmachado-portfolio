@@ -3,49 +3,25 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import CartaoProjeto from '../components/CartaoProjeto.astro';
 import PreviaConciliacao from '../components/PreviaConciliacao.astro';
+import ListaNotas from '../components/ListaNotas.astro';
+import { buscarProjetos, buscarNotas } from '../dados/colecoes';
 
-const projetos = [
-  {
-    titulo: 'Conciliação bancária automatizada',
-    resumo:
-      'Extrato e razão fictícios conciliados por script e por planilha, com comparação do tempo de cada método.',
-    etiquetas: ['python', 'excel'],
-    status: 'em andamento' as const,
-  },
-  {
-    titulo: 'Simulador CBS × PIS/Cofins',
-    resumo:
-      'A mesma empresa fictícia apurada nos dois regimes, com premissas explícitas e uma nota sobre o que o modelo não cobre.',
-    etiquetas: ['planilha', 'reforma tributária'],
-    status: 'planejado' as const,
-  },
-  {
-    titulo: 'Análise de uma empresa da B3',
-    resumo:
-      'Demonstrações de [N] anos a partir dos dados abertos da CVM: indicadores, evolução e uma leitura escrita.',
-    etiquetas: ['python', 'dados cvm'],
-    status: 'planejado' as const,
-  },
-];
-
-// Notas ainda não escritas: títulos e datas são marcadores.
-const notas = [
-  { titulo: '[TÍTULO] Nota sobre a CBS em linguagem simples', data: '[DATA]' },
-  { titulo: 'Conciliação bancária: o que eu aprendi automatizando', data: '[DATA]' },
-];
+// Projetos e notas vêm dos arquivos em src/content/
+const projetos = await buscarProjetos();
+const notasRecentes = (await buscarNotas()).slice(0, 3);
 ---
 
 <BaseLayout>
   <section class="container hero">
     <div>
-      <p class="hero-sobrelinha mono">Jackson Machado · Ciências Contábeis · [SEMESTRE]</p>
+      <p class="hero-sobrelinha mono">Jackson Machado · Ciências Contábeis</p>
       <h1>Contabilidade e automação, aprendidas em público.</h1>
       <p class="hero-texto">
         Projetos práticos de conciliação, tributos e análise de demonstrações, com Excel, Python e
         dados fictícios ou públicos. Código aberto, premissas à vista.
       </p>
       <div class="hero-botoes">
-        <a class="botao botao-principal" href="#projetos">Ver projetos</a>
+        <a class="botao botao-principal" href="/projetos">Ver projetos</a>
         <a class="botao botao-secundario" href="https://github.com/jacksonmachado">Código no GitHub</a>
       </div>
     </div>
@@ -53,9 +29,12 @@ const notas = [
   </section>
 
   <section id="projetos" class="container secao">
-    <h2>Projetos</h2>
+    <div class="secao-topo">
+      <h2>Projetos</h2>
+      <a class="mono ver-todos" href="/projetos">ver todos</a>
+    </div>
     <div class="grade-projetos">
-      {projetos.map((p) => <CartaoProjeto {...p} />)}
+      {projetos.map((p) => <CartaoProjeto {...p.data} />)}
     </div>
   </section>
 
@@ -63,7 +42,7 @@ const notas = [
     <div class="caixa sobre">
       <div class="foto mono" role="img" aria-label="Espaço para a foto de Jackson">foto</div>
       <div>
-        <h2>Sobre</h2>
+        <h2><a href="/sobre">Sobre</a></h2>
         <p>
           Estudante de Ciências Contábeis interessado em automação de rotinas contábeis. Portfólio em
           construção; não ofereço serviços contábeis.
@@ -80,17 +59,11 @@ const notas = [
   </section>
 
   <section id="notas" class="container secao">
-    <h2>Notas recentes</h2>
-    <ul class="lista-notas">
-      {
-        notas.map((n) => (
-          <li>
-            <span>{n.titulo}</span>
-            <span class="mono data">{n.data}</span>
-          </li>
-        ))
-      }
-    </ul>
+    <div class="secao-topo">
+      <h2>Notas recentes</h2>
+      <a class="mono ver-todos" href="/notas">ver todas</a>
+    </div>
+    <ListaNotas notas={notasRecentes} />
   </section>
 </BaseLayout>
 
@@ -131,42 +104,10 @@ const notas = [
     gap: 12px;
   }
 
-  .secao {
-    padding-top: 32px;
-    padding-bottom: 32px;
-  }
-
-  .secao h2 {
-    margin: 0 0 20px;
-    font-size: 26px;
-  }
-
-  .grade-projetos {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-    gap: 16px;
-  }
-
   .grade-sobre {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
     gap: 16px;
-  }
-
-  .caixa {
-    border: 1px solid var(--borda);
-    border-radius: 10px;
-    padding: 28px;
-  }
-
-  .caixa h2 {
-    margin: 0 0 10px;
-    font-size: 22px;
-  }
-
-  .caixa p {
-    margin: 0;
-    color: var(--texto-2);
   }
 
   .sobre {
@@ -175,44 +116,19 @@ const notas = [
     align-items: flex-start;
   }
 
-  /* Marcador da foto (será trocada por uma imagem em preto e branco) */
-  .foto {
-    width: 112px;
-    height: 112px;
-    flex: none;
-    border-radius: 8px;
-    background: var(--superficie-2);
-    border: 1px solid var(--borda-forte);
-    color: var(--discreto);
-    font-size: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  .sobre h2 a {
+    color: var(--texto);
+    text-decoration: underline;
+    text-decoration-color: var(--borda-forte);
+    text-underline-offset: 4px;
+  }
+
+  .sobre h2 a:hover {
+    color: var(--destaque);
   }
 
   #notas h2 {
-    margin-bottom: 8px;
     font-size: 22px;
-  }
-
-  .lista-notas {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .lista-notas li {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 4px 8px;
-    padding: 14px 0;
-    border-bottom: 1px solid var(--borda);
-  }
-
-  .data {
-    color: var(--discreto);
-    font-size: 13px;
   }
 
   @media (max-width: 640px) {
@@ -229,19 +145,6 @@ const notas = [
     .hero-botoes {
       flex-direction: column;
       gap: 10px;
-    }
-
-    .secao h2 {
-      font-size: 22px;
-    }
-
-    .caixa {
-      padding: 20px;
-    }
-
-    .foto {
-      width: 72px;
-      height: 72px;
     }
   }
 </style>

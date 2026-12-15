@@ -124,6 +124,93 @@ h3 {
   border-radius: 10px;
 }
 
+/* Seções das páginas */
+.secao {
+  padding-top: 32px;
+  padding-bottom: 32px;
+}
+
+.secao h2 {
+  margin: 0 0 20px;
+  font-size: 26px;
+}
+
+/* Título da seção com link "ver todos" à direita */
+.secao-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 20px;
+}
+
+.secao-topo h2 {
+  margin: 0;
+}
+
+.ver-todos {
+  font-size: 14px;
+  padding: 12px 0;
+}
+
+/* Abertura das páginas internas (/projetos, /notas, /sobre, /contato) */
+.cabecalho-pagina {
+  padding-top: 64px;
+  padding-bottom: 24px;
+}
+
+.cabecalho-pagina h1 {
+  margin: 0;
+  font-size: clamp(30px, 4vw, 44px);
+  letter-spacing: -0.02em;
+}
+
+.cabecalho-pagina p {
+  margin: 16px 0 0;
+  max-width: 640px;
+  font-size: 18px;
+  color: var(--texto-2);
+}
+
+.grade-projetos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 16px;
+}
+
+/* Caixa só com contorno (Sobre, Método) */
+.caixa {
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  padding: 28px;
+}
+
+.caixa h2 {
+  margin: 0 0 10px;
+  font-size: 22px;
+}
+
+.caixa p {
+  margin: 0;
+  color: var(--texto-2);
+}
+
+/* Marcador da foto (será trocada por uma imagem em preto e branco) */
+.foto {
+  width: 112px;
+  height: 112px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--superficie-2);
+  border: 1px solid var(--borda-forte);
+  color: var(--discreto);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 /* Texto só para leitores de tela */
 .sr-only {
   position: absolute;
@@ -149,5 +236,27 @@ h3 {
   /* No celular, botões ocupam a largura toda */
   .botao {
     width: 100%;
+  }
+
+  .secao h2 {
+    font-size: 22px;
+  }
+
+  .cabecalho-pagina {
+    padding-top: 40px;
+    padding-bottom: 16px;
+  }
+
+  .cabecalho-pagina p {
+    font-size: 16px;
+  }
+
+  .caixa {
+    padding: 20px;
+  }
+
+  .foto {
+    width: 72px;
+    height: 72px;
   }
 }

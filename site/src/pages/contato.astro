@@ -1,0 +1,86 @@
+---
+// Página /contato: GitHub, LinkedIn e e-mail.
+// Os endereços ficam em src/dados/contato.ts (o rodapé usa o mesmo arquivo).
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { contatos } from '../dados/contato';
+---
+
+<BaseLayout
+  titulo="Contato — Jackson Machado"
+  descricao="Como falar com Jackson Machado: GitHub, LinkedIn e e-mail."
+>
+  <header class="container cabecalho-pagina">
+    <h1>Contato</h1>
+    <p>
+      Aberto a conversas sobre estágio, sugestões para os projetos e correções. Se encontrar um
+      erro em algum projeto, me avise: ele será corrigido em público.
+    </p>
+  </header>
+
+  <section class="container secao" aria-label="Canais de contato">
+    <ul class="lista-contatos">
+      {
+        contatos.map((c) => (
+          <li>
+            <a class="cartao contato" href={c.href}>
+              <span class="mono rotulo">{c.rotulo}</span>
+              <span class="descricao">{c.descricao}</span>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M7 17 17 7M8 7h9v9" />
+              </svg>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+</BaseLayout>
+
+<style>
+  .lista-contatos {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+    gap: 16px;
+  }
+
+  .contato {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 12px;
+    padding: 20px 24px;
+    min-height: 44px;
+    text-decoration: none;
+    color: var(--texto);
+  }
+
+  .contato:hover {
+    border-color: var(--destaque);
+    color: var(--texto);
+  }
+
+  .rotulo {
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--destaque);
+  }
+
+  .descricao {
+    grid-column: 1;
+    color: var(--texto-2);
+  }
+
+  .contato svg {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+    color: var(--discreto);
+  }
+
+  .contato:hover svg {
+    color: var(--destaque);
+  }
+</style>

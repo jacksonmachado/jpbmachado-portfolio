@@ -2,6 +2,7 @@
 // Layout base: cabeçalho, conteúdo da página (<slot />) e rodapé.
 // Toda página do site usa este layout.
 import '../styles/global.css';
+import { contatos } from '../dados/contato';
 
 interface Props {
   titulo?: string;
@@ -81,9 +82,7 @@ const caminhoAtual = Astro.url.pathname;
       <div class="container rodape-linha">
         <p class="rodape-chamada">Vamos conversar sobre estágio ou projetos?</p>
         <div class="rodape-links mono">
-          <a href="https://github.com/jacksonmachado">github</a>
-          <a href="[LINK-LINKEDIN]">linkedin</a>
-          <a href="[E-MAIL]">e-mail</a>
+          {contatos.map((c) => <a href={c.href}>{c.rotulo}</a>)}
         </div>
       </div>
       <div class="container">
