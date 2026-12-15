@@ -2,7 +2,7 @@
 // Página /projetos: todos os projetos, com etiquetas e status.
 import BaseLayout from '../layouts/BaseLayout.astro';
 import CartaoProjeto from '../components/CartaoProjeto.astro';
-import { buscarProjetos } from '../dados/colecoes';
+import { buscarProjetos, temPagina } from '../dados/colecoes';
 
 const projetos = await buscarProjetos();
 ---
@@ -21,7 +21,11 @@ const projetos = await buscarProjetos();
 
   <section class="container secao" aria-label="Lista de projetos">
     <div class="grade-projetos">
-      {projetos.map((p) => <CartaoProjeto {...p.data} />)}
+      {
+        projetos.map((p) => (
+          <CartaoProjeto {...p.data} href={temPagina(p) ? `/projetos/${p.id}` : undefined} />
+        ))
+      }
     </div>
   </section>
 

@@ -1,5 +1,10 @@
 // Funções de apoio para buscar projetos e notas já ordenados.
-import { getCollection } from 'astro:content';
+import { getCollection, type CollectionEntry } from 'astro:content';
+
+// Projeto "planejado" ainda não tem página própria; os outros têm.
+export function temPagina(projeto: CollectionEntry<'projetos'>) {
+  return projeto.data.status !== 'planejado';
+}
 
 export async function buscarProjetos() {
   const projetos = await getCollection('projetos');

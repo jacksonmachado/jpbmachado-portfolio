@@ -4,7 +4,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import CartaoProjeto from '../components/CartaoProjeto.astro';
 import PreviaConciliacao from '../components/PreviaConciliacao.astro';
 import ListaNotas from '../components/ListaNotas.astro';
-import { buscarProjetos, buscarNotas } from '../dados/colecoes';
+import { buscarProjetos, buscarNotas, temPagina } from '../dados/colecoes';
 
 // Projetos e notas vêm dos arquivos em src/content/
 const projetos = await buscarProjetos();
@@ -34,7 +34,11 @@ const notasRecentes = (await buscarNotas()).slice(0, 3);
       <a class="mono ver-todos" href="/projetos">ver todos</a>
     </div>
     <div class="grade-projetos">
-      {projetos.map((p) => <CartaoProjeto {...p.data} />)}
+      {
+        projetos.map((p) => (
+          <CartaoProjeto {...p.data} href={temPagina(p) ? `/projetos/${p.id}` : undefined} />
+        ))
+      }
     </div>
   </section>
 

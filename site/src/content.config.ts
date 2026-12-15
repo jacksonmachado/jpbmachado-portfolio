@@ -8,11 +8,31 @@ import { z } from 'astro/zod';
 const projetos = defineCollection({
   loader: glob({ pattern: '**/*.md', base: './src/content/projetos' }),
   schema: z.object({
+    // Usados no cartão e na página
     titulo: z.string(),
-    resumo: z.string(),
+    resumo: z.string(), // frase curta do cartão
     etiquetas: z.array(z.string()),
     status: z.enum(['em andamento', 'planejado', 'concluído']),
     ordem: z.number(), // posição na lista (1 aparece primeiro)
+
+    // Usados só na página do projeto
+    descricao: z.string().optional(), // texto de abertura; se faltar, usa o resumo
+    ferramentas: z.string().optional(), // ex.: "Python (pandas) · Excel"
+    dados: z.string().optional(), // de onde vêm os dados
+    publicado: z.coerce.date().optional(), // AAAA-MM-DD
+    revisado: z.coerce.date().optional(), // AAAA-MM-DD
+    usoIA: z.string().optional(), // como a IA foi usada neste projeto
+    referencias: z
+      .array(
+        z.object({
+          titulo: z.string(),
+          url: z.string().optional(),
+          consultado: z.coerce.date().optional(), // data de consulta, AAAA-MM-DD
+        }),
+      )
+      .default([]),
+    github: z.string().optional(), // link da pasta do projeto no GitHub
+    planilha: z.string().optional(), // ex.: /downloads/conciliacao-modelo.xlsx
   }),
 });
 
