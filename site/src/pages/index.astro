@@ -1,0 +1,247 @@
+---
+// Página inicial — baseada no protótipo "C · Técnico escuro".
+import BaseLayout from '../layouts/BaseLayout.astro';
+import CartaoProjeto from '../components/CartaoProjeto.astro';
+import PreviaConciliacao from '../components/PreviaConciliacao.astro';
+
+const projetos = [
+  {
+    titulo: 'Conciliação bancária automatizada',
+    resumo:
+      'Extrato e razão fictícios conciliados por script e por planilha, com comparação do tempo de cada método.',
+    etiquetas: ['python', 'excel'],
+    status: 'em andamento' as const,
+  },
+  {
+    titulo: 'Simulador CBS × PIS/Cofins',
+    resumo:
+      'A mesma empresa fictícia apurada nos dois regimes, com premissas explícitas e uma nota sobre o que o modelo não cobre.',
+    etiquetas: ['planilha', 'reforma tributária'],
+    status: 'planejado' as const,
+  },
+  {
+    titulo: 'Análise de uma empresa da B3',
+    resumo:
+      'Demonstrações de [N] anos a partir dos dados abertos da CVM: indicadores, evolução e uma leitura escrita.',
+    etiquetas: ['python', 'dados cvm'],
+    status: 'planejado' as const,
+  },
+];
+
+// Notas ainda não escritas: títulos e datas são marcadores.
+const notas = [
+  { titulo: '[TÍTULO] Nota sobre a CBS em linguagem simples', data: '[DATA]' },
+  { titulo: 'Conciliação bancária: o que eu aprendi automatizando', data: '[DATA]' },
+];
+---
+
+<BaseLayout>
+  <section class="container hero">
+    <div>
+      <p class="hero-sobrelinha mono">Jackson Machado · Ciências Contábeis · [SEMESTRE]</p>
+      <h1>Contabilidade e automação, aprendidas em público.</h1>
+      <p class="hero-texto">
+        Projetos práticos de conciliação, tributos e análise de demonstrações, com Excel, Python e
+        dados fictícios ou públicos. Código aberto, premissas à vista.
+      </p>
+      <div class="hero-botoes">
+        <a class="botao botao-principal" href="#projetos">Ver projetos</a>
+        <a class="botao botao-secundario" href="https://github.com/jacksonmachado">Código no GitHub</a>
+      </div>
+    </div>
+    <PreviaConciliacao />
+  </section>
+
+  <section id="projetos" class="container secao">
+    <h2>Projetos</h2>
+    <div class="grade-projetos">
+      {projetos.map((p) => <CartaoProjeto {...p} />)}
+    </div>
+  </section>
+
+  <section class="container secao grade-sobre">
+    <div class="caixa sobre">
+      <div class="foto mono" role="img" aria-label="Espaço para a foto de Jackson">foto</div>
+      <div>
+        <h2>Sobre</h2>
+        <p>
+          Estudante de Ciências Contábeis interessado em automação de rotinas contábeis. Portfólio em
+          construção; não ofereço serviços contábeis.
+        </p>
+      </div>
+    </div>
+    <div class="caixa">
+      <h2>Método</h2>
+      <p>
+        Dados fictícios ou públicos. Fontes e premissas citadas. IA como tutora e revisora,
+        declarada. Erros corrigidos em público.
+      </p>
+    </div>
+  </section>
+
+  <section id="notas" class="container secao">
+    <h2>Notas recentes</h2>
+    <ul class="lista-notas">
+      {
+        notas.map((n) => (
+          <li>
+            <span>{n.titulo}</span>
+            <span class="mono data">{n.data}</span>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+</BaseLayout>
+
+<style>
+  .hero {
+    padding-top: 80px;
+    padding-bottom: 64px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+    gap: 48px;
+    align-items: center;
+  }
+
+  .hero-sobrelinha {
+    margin: 0 0 16px;
+    font-size: 14px;
+    color: var(--destaque);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(32px, 4.6vw, 56px);
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  .hero-texto {
+    margin: 22px 0 0;
+    font-size: 18px;
+    color: var(--texto-2);
+    max-width: 560px;
+  }
+
+  .hero-botoes {
+    margin-top: 32px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .secao {
+    padding-top: 32px;
+    padding-bottom: 32px;
+  }
+
+  .secao h2 {
+    margin: 0 0 20px;
+    font-size: 26px;
+  }
+
+  .grade-projetos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+    gap: 16px;
+  }
+
+  .grade-sobre {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+    gap: 16px;
+  }
+
+  .caixa {
+    border: 1px solid var(--borda);
+    border-radius: 10px;
+    padding: 28px;
+  }
+
+  .caixa h2 {
+    margin: 0 0 10px;
+    font-size: 22px;
+  }
+
+  .caixa p {
+    margin: 0;
+    color: var(--texto-2);
+  }
+
+  .sobre {
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+  }
+
+  /* Marcador da foto (será trocada por uma imagem em preto e branco) */
+  .foto {
+    width: 112px;
+    height: 112px;
+    flex: none;
+    border-radius: 8px;
+    background: var(--superficie-2);
+    border: 1px solid var(--borda-forte);
+    color: var(--discreto);
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #notas h2 {
+    margin-bottom: 8px;
+    font-size: 22px;
+  }
+
+  .lista-notas {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .lista-notas li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 8px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--borda);
+  }
+
+  .data {
+    color: var(--discreto);
+    font-size: 13px;
+  }
+
+  @media (max-width: 640px) {
+    .hero {
+      padding-top: 40px;
+      padding-bottom: 32px;
+      gap: 32px;
+    }
+
+    .hero-texto {
+      font-size: 16px;
+    }
+
+    .hero-botoes {
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .secao h2 {
+      font-size: 22px;
+    }
+
+    .caixa {
+      padding: 20px;
+    }
+
+    .foto {
+      width: 72px;
+      height: 72px;
+    }
+  }
+</style>

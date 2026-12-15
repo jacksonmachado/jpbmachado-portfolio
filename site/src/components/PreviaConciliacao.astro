@@ -1,0 +1,114 @@
+---
+// Prévia da conciliação na página inicial.
+// Por enquanto os dados estão fixos aqui (são fictícios, só para mostrar o formato).
+// Quando o script de Jackson em projetos/conciliacao gerar site/public/data/conciliacao.json,
+// esta tabela passa a ler o arquivo.
+const linhas = [
+  { data: '03/02', historico: 'PIX recebido', valor: '1.250,00', status: 'ok' },
+  { data: '05/02', historico: 'Tarifa bancária', valor: '-18,90', status: 'só no extrato' },
+  { data: '07/02', historico: 'Pagto fornecedor', valor: '-890,00', status: 'ok' },
+  { data: '10/02', historico: 'Cheque 0042', valor: '-320,00', status: 'só no razão' },
+];
+
+const conciliados = linhas.filter((l) => l.status === 'ok').length;
+const pendencias = linhas.length - conciliados;
+---
+
+<figure class="cartao previa mono">
+  <figcaption class="previa-topo">
+    <span>conciliacao.py</span>
+    <span>dados fictícios</span>
+  </figcaption>
+  <div class="previa-tabela">
+    <table>
+      <caption class="sr-only">Exemplo de saída do script de conciliação, com dados fictícios</caption>
+      <thead>
+        <tr>
+          <th scope="col">data</th>
+          <th scope="col">histórico</th>
+          <th scope="col" class="num">valor</th>
+          <th scope="col">status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          linhas.map((l) => (
+            <tr>
+              <td>{l.data}</td>
+              <td>{l.historico}</td>
+              <td class="num">{l.valor}</td>
+              <td class:list={[l.status === 'ok' ? 'ok' : 'pendente']}>{l.status}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="previa-resumo">
+    {conciliados} conciliados · {pendencias} pendências para análise
+  </p>
+</figure>
+
+<style>
+  .previa {
+    margin: 0;
+    overflow: hidden;
+    font-size: 13px;
+    min-width: 0;
+  }
+
+  .previa-topo {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--borda);
+    color: var(--discreto);
+  }
+
+  /* Tabela larga rola na horizontal em vez de quebrar a página */
+  .previa-tabela {
+    padding: 8px 8px 0;
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    color: var(--texto-3);
+    white-space: nowrap;
+  }
+
+  th {
+    text-align: left;
+    font-weight: 500;
+    color: var(--discreto);
+  }
+
+  th,
+  td {
+    padding: 6px 8px;
+  }
+
+  tbody tr {
+    border-top: 1px solid var(--borda);
+  }
+
+  .num {
+    text-align: right;
+  }
+
+  .ok {
+    color: var(--destaque);
+  }
+
+  .pendente {
+    color: var(--atencao);
+  }
+
+  .previa-resumo {
+    margin: 0;
+    padding: 12px 16px 16px;
+    color: var(--discreto);
+  }
+</style>

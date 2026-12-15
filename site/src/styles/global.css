@@ -1,0 +1,153 @@
+/* Identidade visual "Técnico escuro" (variação C) — ver CLAUDE.md, seção 7 */
+
+:root {
+  --fundo: #0d1117;
+  --superficie: #161b22;
+  --superficie-2: #1c232c;
+  --borda: #222b36;
+  --borda-forte: #30363d;
+  --texto: #e6edf3;
+  --texto-2: #a9b4c0;
+  --texto-3: #c9d3dd;
+  --discreto: #8b96a3;
+  --destaque: #7ee2a8;
+  --destaque-hover: #a8f0c6;
+  --atencao: #ffb86b;
+
+  --fonte-texto: 'IBM Plex Sans', system-ui, sans-serif;
+  --fonte-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  --largura: 1120px;
+  --margem: 32px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--fundo);
+  color: var(--texto);
+  font-family: var(--fonte-texto);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+a {
+  color: var(--destaque);
+}
+
+a:hover {
+  color: var(--destaque-hover);
+}
+
+:focus-visible {
+  outline: 2px solid var(--destaque);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.container {
+  max-width: var(--largura);
+  margin: 0 auto;
+  padding-left: var(--margem);
+  padding-right: var(--margem);
+}
+
+.mono {
+  font-family: var(--fonte-mono);
+}
+
+/* Etiquetas: minúsculas, Plex Mono */
+.etiqueta {
+  margin: 0;
+  font-family: var(--fonte-mono);
+  font-size: 13px;
+  color: var(--discreto);
+}
+
+/* Botões */
+.botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 12px 20px;
+  border-radius: 6px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.botao-principal {
+  background: var(--destaque);
+  color: var(--fundo);
+}
+
+.botao-principal:hover {
+  background: var(--destaque-hover);
+  color: var(--fundo);
+}
+
+.botao-secundario {
+  color: var(--texto);
+  border: 1px solid var(--borda-forte);
+}
+
+.botao-secundario:hover {
+  color: var(--texto);
+  border-color: var(--discreto);
+}
+
+/* Cartões */
+.cartao {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+}
+
+/* Texto só para leitores de tela */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --margem: 20px;
+  }
+
+  body {
+    font-size: 15px;
+  }
+
+  /* No celular, botões ocupam a largura toda */
+  .botao {
+    width: 100%;
+  }
+}

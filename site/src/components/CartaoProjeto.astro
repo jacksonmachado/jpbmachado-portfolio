@@ -1,0 +1,71 @@
+---
+// Cartão de projeto usado na página inicial (e depois na página /projetos).
+interface Props {
+  titulo: string;
+  resumo: string;
+  etiquetas: string[];
+  status: 'em andamento' | 'planejado' | 'concluído';
+  href?: string;
+}
+
+const { titulo, resumo, etiquetas, status, href } = Astro.props;
+---
+
+<article class="cartao cartao-projeto">
+  <p class="etiqueta">{etiquetas.join(' · ')}</p>
+  <h3>
+    {href ? <a href={href}>{titulo}</a> : titulo}
+  </h3>
+  <p class="resumo">{resumo}</p>
+  <p class:list={['etiqueta', 'status', { ativo: status !== 'planejado' }]}>{status}</p>
+</article>
+
+<style>
+  .cartao-projeto {
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  h3 {
+    margin: 0;
+    font-size: 19px;
+    line-height: 1.3;
+  }
+
+  h3 a {
+    color: var(--texto);
+    text-decoration: underline;
+    text-decoration-color: var(--borda-forte);
+    text-underline-offset: 4px;
+  }
+
+  h3 a:hover {
+    color: var(--destaque);
+  }
+
+  .resumo {
+    margin: 0;
+    color: var(--texto-2);
+  }
+
+  .status {
+    margin-top: auto;
+  }
+
+  .status.ativo {
+    color: var(--destaque);
+  }
+
+  @media (max-width: 640px) {
+    .cartao-projeto {
+      padding: 18px;
+      gap: 8px;
+    }
+
+    h3 {
+      font-size: 17px;
+    }
+  }
+</style>

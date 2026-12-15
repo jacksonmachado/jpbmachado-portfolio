@@ -1,0 +1,254 @@
+---
+// Layout base: cabeçalho, conteúdo da página (<slot />) e rodapé.
+// Toda página do site usa este layout.
+import '../styles/global.css';
+
+interface Props {
+  titulo?: string;
+  descricao?: string;
+}
+
+const {
+  titulo = 'Jackson Machado — Contabilidade e automação',
+  descricao = 'Portfólio de Jackson Machado, estudante de Ciências Contábeis: projetos de contabilidade com Excel, Python e dados fictícios ou públicos.',
+} = Astro.props;
+
+const menu = [
+  { href: '/projetos', rotulo: '/projetos' },
+  { href: '/notas', rotulo: '/notas' },
+  { href: '/sobre', rotulo: '/sobre' },
+  { href: '/contato', rotulo: '/contato' },
+];
+
+const caminhoAtual = Astro.url.pathname;
+---
+
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={descricao} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <title>{titulo}</title>
+  </head>
+  <body>
+    <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+    <header class="cabecalho">
+      <div class="container cabecalho-linha">
+        <a class="logo" href="/">jpbmachado<span>_</span></a>
+
+        <button
+          class="botao-menu"
+          type="button"
+          aria-label="Abrir menu"
+          aria-expanded="false"
+          aria-controls="menu-principal"
+        >
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+        </button>
+
+        <nav id="menu-principal" class="menu" aria-label="Principal">
+          {
+            menu.map((item) => (
+              <a
+                href={item.href}
+                aria-current={caminhoAtual.startsWith(item.href) ? 'page' : undefined}
+              >
+                {item.rotulo}
+              </a>
+            ))
+          }
+        </nav>
+      </div>
+    </header>
+
+    <main id="conteudo">
+      <slot />
+    </main>
+
+    <footer class="rodape">
+      <div class="container rodape-linha">
+        <p class="rodape-chamada">Vamos conversar sobre estágio ou projetos?</p>
+        <div class="rodape-links mono">
+          <a href="https://github.com/jacksonmachado">github</a>
+          <a href="[LINK-LINKEDIN]">linkedin</a>
+          <a href="[E-MAIL]">e-mail</a>
+        </div>
+      </div>
+      <div class="container">
+        <p class="rodape-aviso">Portfólio em construção; não ofereço serviços contábeis.</p>
+      </div>
+    </footer>
+
+    <script>
+      // Menu do celular: abre e fecha a lista de links ao tocar no botão.
+      const botao = document.querySelector<HTMLButtonElement>('.botao-menu');
+      const menu = document.getElementById('menu-principal');
+
+      botao?.addEventListener('click', () => {
+        const aberto = botao.getAttribute('aria-expanded') === 'true';
+        botao.setAttribute('aria-expanded', String(!aberto));
+        botao.setAttribute('aria-label', aberto ? 'Abrir menu' : 'Fechar menu');
+        menu?.classList.toggle('aberto', !aberto);
+      });
+    </script>
+  </body>
+</html>
+
+<style>
+  .pular {
+    position: absolute;
+    left: 8px;
+    top: -48px;
+    padding: 8px 12px;
+    background: var(--destaque);
+    color: var(--fundo);
+    border-radius: 6px;
+    z-index: 10;
+  }
+
+  .pular:focus {
+    top: 8px;
+  }
+
+  .cabecalho {
+    border-bottom: 1px solid var(--borda);
+  }
+
+  .cabecalho-linha {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 14px;
+    padding-bottom: 14px;
+  }
+
+  .logo {
+    color: var(--texto);
+    text-decoration: none;
+    font-family: var(--fonte-mono);
+    font-weight: 500;
+    font-size: 17px;
+    padding: 8px 0;
+  }
+
+  .logo span {
+    color: var(--destaque);
+  }
+
+  .logo:hover {
+    color: var(--texto);
+  }
+
+  .menu {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    font-family: var(--fonte-mono);
+    font-size: 14px;
+  }
+
+  .menu a {
+    color: var(--texto-2);
+    text-decoration: none;
+    padding: 12px;
+    border-radius: 6px;
+  }
+
+  .menu a:hover,
+  .menu a[aria-current='page'] {
+    color: var(--destaque);
+  }
+
+  .botao-menu {
+    display: none;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 1px solid var(--borda-forte);
+    border-radius: 8px;
+    color: var(--texto);
+    cursor: pointer;
+  }
+
+  .rodape {
+    border-top: 1px solid var(--borda);
+    margin-top: 32px;
+  }
+
+  .rodape-linha {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px 20px;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 36px;
+  }
+
+  .rodape-chamada {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 500;
+  }
+
+  .rodape-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    font-size: 14px;
+  }
+
+  .rodape-links a {
+    padding: 12px;
+  }
+
+  .rodape-aviso {
+    margin: 16px 0 0;
+    padding-bottom: 36px;
+    font-size: 14px;
+    color: var(--discreto);
+  }
+
+  /* Celular: menu vira botão */
+  @media (max-width: 640px) {
+    .botao-menu {
+      display: flex;
+    }
+
+    .menu {
+      display: none;
+      width: 100%;
+      flex-direction: column;
+      gap: 0;
+    }
+
+    .menu.aberto {
+      display: flex;
+    }
+
+    .menu a {
+      padding: 12px 0;
+      border-top: 1px solid var(--borda);
+      border-radius: 0;
+    }
+
+    .rodape-links a:first-child {
+      padding-left: 0;
+    }
+  }
+</style>
