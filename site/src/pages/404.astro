@@ -1,0 +1,32 @@
+---
+// Página "não encontrada". A Cloudflare Pages usa este arquivo (404.html)
+// para qualquer endereço que não exista no site.
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout titulo="Página não encontrada — Jackson Machado">
+  <header class="container cabecalho-pagina">
+    <p class="mono codigo">404</p>
+    <h1>Página não encontrada</h1>
+    <p>O endereço pode ter mudado, ou a página ainda não foi publicada.</p>
+    <div class="botoes">
+      <a class="botao botao-principal" href="/">Ir para o início</a>
+      <a class="botao botao-secundario" href="/projetos">Ver projetos</a>
+    </div>
+  </header>
+</BaseLayout>
+
+<style>
+  .codigo {
+    margin: 0 0 8px;
+    font-size: 14px;
+    color: var(--destaque);
+  }
+
+  .botoes {
+    margin-top: 28px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+</style>
