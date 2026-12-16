@@ -2,7 +2,7 @@
 
 **Contabilidade e automação, aprendidas em público.**
 
-Portfólio de Jackson Machado, estudante de Ciências Contábeis. Projetos práticos de
+Portfólio de Jackson Machado. Projetos práticos de
 conciliação, tributos e análise de demonstrações, feitos com Excel, Python e dados
 fictícios ou públicos, sempre com premissas, fontes e limitações explícitas.
 

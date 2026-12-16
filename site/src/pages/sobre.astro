@@ -1,15 +1,13 @@
 ---
 // Página /sobre: formação, interesses, trajetória, foto e método.
-// Foto, instituição e trajetória ficam em src/dados/perfil.ts.
+// Foto, formação e trajetória ficam em src/dados/perfil.ts.
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { foto, instituicao, trajetoria as todaTrajetoria } from '../dados/perfil';
+import { foto, formacao, trajetoria as todaTrajetoria } from '../dados/perfil';
 import { temMarcador } from '../dados/marcadores';
 
 // Só entram itens da trajetória já preenchidos (sem marcadores).
 const trajetoria = todaTrajetoria.filter((t) => !temMarcador(t.quando) && !temMarcador(t.oque));
-const formacao = temMarcador(instituicao)
-  ? 'Graduação em Ciências Contábeis, em andamento.'
-  : `Graduação em Ciências Contábeis — ${instituicao}, em andamento.`;
+const mostrarFormacao = formacao !== null && !temMarcador(formacao);
 
 const interesses = [
   'conciliação e rotinas de fechamento',
@@ -28,14 +26,14 @@ const metodo = [
 
 <BaseLayout
   titulo="Sobre — Jackson Machado"
-  descricao="Jackson Machado, estudante de Ciências Contábeis: formação, interesses e método de trabalho."
+  descricao="Jackson Machado: interesses, trajetória e método de trabalho."
 >
   <header class="container cabecalho-pagina apresentacao">
     {foto && <img class="foto foto-pb" src={foto} alt="Foto de Jackson Machado" width="112" height="112" />}
     <div>
       <h1>Sobre</h1>
       <p>
-        Sou Jackson Machado, estudante de Ciências Contábeis. Uso este site para aprender em público:
+        Sou Jackson Machado. Uso este site para aprender em público:
         cada projeto é um exercício prático, com dados fictícios ou públicos, feito com Excel e
         Python.
       </p>
@@ -43,10 +41,14 @@ const metodo = [
   </header>
 
   <div class="container grade-duas">
-    <section class="caixa" aria-labelledby="formacao">
-      <h2 id="formacao">Formação</h2>
-      <p>{formacao}</p>
-    </section>
+    {
+      mostrarFormacao && (
+        <section class="caixa" aria-labelledby="formacao">
+          <h2 id="formacao">Formação</h2>
+          <p>{formacao}</p>
+        </section>
+      )
+    }
 
     <section class="caixa" aria-labelledby="interesses">
       <h2 id="interesses">Interesses</h2>
