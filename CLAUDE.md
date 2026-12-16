@@ -52,10 +52,14 @@ O site mostra projetos práticos de contabilidade (conciliação, tributos, aná
 │       ├── data/             ← JSON/CSV gerados pelos scripts Python
 │       └── downloads/        ← planilhas modelo
 └── projetos/                 ← Python (autoria do Jackson)
-    ├── conciliacao/
-    ├── simulador-cbs/
-    └── analise-cvm/
+    ├── conciliacao/          ← em andamento
+    ├── canhotos/             ← planejado (digitalização, Decreto nº 10.278/2020)
+    ├── cobranca/             ← planejado (aging e régua de cobrança)
+    ├── simulador-cbs/        ← planejado
+    └── analise-cvm/          ← planejado
 ```
+
+**Foco dos projetos (decidido em 16/12/2026):** mostrar **automação** aplicada à contabilidade. Prioridade: conciliação → canhotos → cobrança. Ideia guardada para depois: monitor de alterações tributárias (robô agendado; a parte com IA só numa fase posterior).
 
 ## 6. Páginas
 
