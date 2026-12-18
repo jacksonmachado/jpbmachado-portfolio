@@ -6,7 +6,7 @@ Portfólio de Jackson Machado. Projetos práticos de
 conciliação, tributos e análise de demonstrações, feitos com Excel, Python e dados
 fictícios ou públicos, sempre com premissas, fontes e limitações explícitas.
 
-Portfólio em constante evolução, porque nunca paro de aprender.
+Portfólio em constante evolução.
 
 ## Estrutura
 

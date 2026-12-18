@@ -110,7 +110,7 @@ Protótipo de referência: https://claude.ai/artifact/VfJQVpwPKKnNkj37p6W7j2 (ar
 - Nunca usar dados de clientes, empregadores ou terceiros.
 - Citar fontes e normas, com data de consulta quando puderem mudar.
 - Declarar o uso de IA em cada projeto e na página Sobre: "IA como tutora e revisora".
-- Não oferecer serviços contábeis. O aviso sobre isso saiu do site a pedido do Jackson (18/12/2026); o rodapé diz: "Portfólio em constante evolução, porque nunca paro de aprender."
+- Não oferecer serviços contábeis. O aviso sobre isso saiu do site a pedido do Jackson (18/12/2026); o rodapé diz: "Portfólio em constante evolução".
 - Erros relevantes corrigidos publicamente (página ou seção de correções).
 
 ## 9. Forma de trabalhar
