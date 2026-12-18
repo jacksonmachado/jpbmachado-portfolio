@@ -4,19 +4,20 @@ Este arquivo descreve o projeto e as regras de trabalho. Leia-o inteiro no iníc
 
 ## 1. O projeto
 
-Portfólio pessoal de **Jackson Machado**, estudante de Ciências Contábeis.
-Proposta: **"Contabilidade e automação, aprendidas em público."**
+Portfólio pessoal de **Jackson Machado**, formado em Física, com mestrado na área de Física da Matéria Condensada.
+Proposta: **"Automação e simplificação de processos."**
 
 O site mostra projetos práticos de contabilidade (conciliação, tributos, análise de demonstrações) feitos com Excel, Python e dados fictícios ou públicos, sempre com premissas, fontes e limitações explícitas.
 
 - **Público principal:** recrutadores, escritórios contábeis, professores e profissionais da área.
-- **Público secundário:** outros estudantes, atendidos pelos materiais para baixar de cada projeto (planilhas modelo, código).
+- **Público secundário:** estudantes, atendidos pelos materiais para baixar de cada projeto (planilhas modelo, código).
 - **Não é:** blog genérico, portal de notícias nem oferta de serviços contábeis.
 
 ## 2. Sobre o autor (contexto para você, Claude)
 
-- Jackson é estudante e **não é contador habilitado**. O site nunca pode sugerir credenciais, experiência profissional ou uma equipe que não existem.
-- Jackson está aprendendo programação. **Explique o que você faz** em linguagem simples, especialmente comandos de terminal, Git e estrutura do Astro.
+- Jackson trabalhou com simulação numérica em Fortran e Python, em ambiente Linux, e gosta de resolver problemas automatizando e simplificando processos.
+- Jackson **não é contador habilitado**. O site nunca pode sugerir credenciais, experiência profissional ou uma equipe que não existem.
+- **Explique o que você faz** em linguagem simples, especialmente Git, estrutura do Astro e desenvolvimento web.
 - Responda sempre em **português do Brasil**.
 
 ## 3. Divisão de autoria (regra importante)
@@ -67,7 +68,7 @@ O site mostra projetos práticos de contabilidade (conciliação, tributos, aná
 - **Projetos:** lista de projetos com etiquetas e status (`em andamento`, `planejado`, `concluído`).
 - **Página de cada projeto** (modelo fixo): o problema · dados e premissas · método (passos numerados) · trecho do código · resultado · limitações · o que eu aprendi. Lateral: ferramentas, dados, datas de publicação/revisão, **uso de IA** e referências. Botões: ver código no GitHub, baixar planilha modelo.
 - **Notas:** textos curtos de estudo, com data.
-- **Sobre:** formação, semestre, interesses, linha do tempo da trajetória, foto, método de trabalho.
+- **Sobre:** apresentação, formação, interesses, linha do tempo da trajetória, foto, método de trabalho.
 - **Contato:** GitHub, LinkedIn, e-mail.
 
 ## 7. Identidade visual — "Técnico escuro" (variação C aprovada)

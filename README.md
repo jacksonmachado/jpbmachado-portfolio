@@ -1,18 +1,19 @@
 # jpbmachado — portfólio
 
-**Contabilidade e automação, aprendidas em público.**
+**Automação e simplificação de processos.**
 
-Portfólio de Jackson Machado. Projetos práticos de
-conciliação, tributos e análise de demonstrações, feitos com Excel, Python e dados
-fictícios ou públicos, sempre com premissas, fontes e limitações explícitas.
+Portfólio de Jackson Machado, formado em Física, com mestrado na área de Física da
+Matéria Condensada. Projetos práticos de automação aplicada a rotinas contábeis, feitos
+com Excel, Python e dados fictícios ou públicos, sempre com premissas, fontes e
+limitações explícitas.
 
-Portfólio em constante evolução.
+Portfólio em constante evolução: [jpbmachado.com.br](https://jpbmachado.com.br)
 
 ## Estrutura
 
 ```
 site/       site em Astro (páginas, layout, estilo)
-projetos/   projetos em Python (conciliacao, simulador-cbs, analise-cvm)
+projetos/   projetos em Python (conciliacao, canhotos, cobranca, simulador-cbs, analise-cvm)
 ```
 
 Os scripts de `projetos/` rodam no computador e salvam resultados em
