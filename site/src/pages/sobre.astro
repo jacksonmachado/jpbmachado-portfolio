@@ -2,7 +2,7 @@
 // Página /sobre: formação, interesses, trajetória, foto e método.
 // Foto, formação e trajetória ficam em src/dados/perfil.ts.
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { foto, formacao, trajetoria as todaTrajetoria } from '../dados/perfil';
+import { foto, formacao, dissertacao, trajetoria as todaTrajetoria } from '../dados/perfil';
 import { temMarcador } from '../dados/marcadores';
 
 // Só entram itens da trajetória já preenchidos (sem marcadores).
@@ -49,6 +49,10 @@ const metodo = [
         <section class="caixa" aria-labelledby="formacao">
           <h2 id="formacao">Formação</h2>
           <p>{formacao}</p>
+          <p>
+            Dissertação: <a href={dissertacao.link}>{dissertacao.titulo}</a>. {dissertacao.onde}.
+          </p>
+          <p>{dissertacao.resumo}</p>
         </section>
       )
     }
@@ -116,6 +120,11 @@ const metodo = [
     gap: 16px;
     padding-top: 16px;
     padding-bottom: 16px;
+  }
+
+  /* Espaço entre os parágrafos da caixa Formação */
+  .caixa p + p {
+    margin-top: 12px;
   }
 
   .lista-simples {
