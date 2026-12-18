@@ -80,13 +80,10 @@ const caminhoAtual = Astro.url.pathname;
 
     <footer class="rodape">
       <div class="container rodape-linha">
-        <p class="rodape-chamada">Vamos conversar sobre estágio ou projetos?</p>
+        <p class="rodape-aviso">Portfólio em construção; não ofereço serviços contábeis.</p>
         <div class="rodape-links mono">
           {contatos.map((c) => <a href={c.href}>{c.rotulo}</a>)}
         </div>
-      </div>
-      <div class="container">
-        <p class="rodape-aviso">Portfólio em construção; não ofereço serviços contábeis.</p>
       </div>
     </footer>
 
@@ -196,13 +193,8 @@ const caminhoAtual = Astro.url.pathname;
     gap: 16px 20px;
     justify-content: space-between;
     align-items: center;
-    padding-top: 36px;
-  }
-
-  .rodape-chamada {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 500;
+    padding-top: 28px;
+    padding-bottom: 28px;
   }
 
   .rodape-links {
@@ -217,8 +209,7 @@ const caminhoAtual = Astro.url.pathname;
   }
 
   .rodape-aviso {
-    margin: 16px 0 0;
-    padding-bottom: 36px;
+    margin: 0;
     font-size: 14px;
     color: var(--discreto);
   }

@@ -6,7 +6,7 @@ import { temMarcador } from './marcadores';
 const todos = [
   { rotulo: 'github', descricao: 'Código dos projetos', href: 'https://github.com/jacksonmachado' },
   { rotulo: 'linkedin', descricao: 'Trajetória e formação', href: '[LINK-LINKEDIN]' },
-  { rotulo: 'e-mail', descricao: 'Para estágio ou conversa sobre projetos', href: 'mailto:[E-MAIL]' },
+  { rotulo: 'e-mail', descricao: 'Para falar comigo', href: 'mailto:[E-MAIL]' },
 ];
 
 export const contatos = todos.filter((c) => !temMarcador(c.href));
