@@ -6,8 +6,8 @@
 export const foto: string | null = null;
 
 // Formação: enquanto for null, a caixa "Formação" não aparece em /sobre.
-// Para mostrar, troque null pelo texto entre aspas, ex.: 'Graduação em ..., em andamento.'
-export const formacao: string | null = null;
+export const formacao: string | null =
+  'Mestrado em Física da Matéria Condensada e graduação em Física.';
 
 // Linha do tempo: do mais recente para o mais antigo.
 export const trajetoria = [
