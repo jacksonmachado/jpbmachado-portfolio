@@ -1,0 +1,41 @@
+﻿caso;situacao;motivo;linhas_extrato;linhas_receber;linhas_pagar;o_que_testa
+1;ok;;3;3;;"mesmo dia; parcela A"
+2;ok;;41;26;;"mesmo dia; parcela B com o mesmo valor da A, semanas depois"
+3;ok;;2;;2;mesmo dia
+4;ok;;4;6;;mesmo dia
+5;ok;;6;7;;"mesmo dia; entrada com valor igual ao da saída do caso 6"
+6;ok;;7;;4;"mesmo dia; saída com valor igual ao da entrada do caso 5"
+7;ok;;11;9;;mesmo dia
+8;ok;;16;;7;mesmo dia
+9;ok;;20;12;;mesmo dia
+10;ok;;22;;9;mesmo dia
+11;ok;;25;18;;mesmo dia
+12;ok;;28;;11;"mesmo dia; título com zeros à esquerda"
+13;ok;;33;22;;mesmo dia
+14;ok;;36;;16;mesmo dia
+15;ok;;5;4;;1 dia útil, terça para quarta
+16;ok;;12;;6;1 dia útil, sexta para segunda
+17;ok;;13;8;;1 dia útil, sexta para segunda
+18;ok;;26;17;;1 dia útil, atravessando o Carnaval (13/02 para 18/02)
+19;ok;;27;;10;1 dia útil, atravessando o Carnaval (13/02 para 18/02)
+20;ok;;17;11;;1 dia útil, banco antes da baixa
+21;ok;;31;21;;1 dia útil, banco na sexta e baixa na segunda
+22;ok;;38;;15;1 dia útil, quarta para quinta
+23;conferir;mais de um candidato;10, 14;;5;uma baixa, dois pagamentos: o de data mais próxima é de outro fornecedor
+24;conferir;mais de um candidato;18;10, 13;;um recebimento, duas baixas: possível baixa em dobro
+25;conferir;mais de um candidato;23, 24;14, 15;;dois recebimentos e duas baixas de mesmo valor no mesmo dia
+26;conferir;mais de um candidato;29;19, 24;;dois candidatos em prazos diferentes: um no mesmo dia, outro a 4 dias úteis
+27;conferir;mais de um candidato;34, 35;;13, 14;dois fornecedores com o mesmo número de NF e o mesmo valor
+28;conferir;mais de um candidato;37, 39;25;;uma baixa, dois recebimentos: cliente pode ter pago em dobro
+29;conferir;fora do prazo;8;5;;2 dias úteis, primeiro valor acima do prazo
+30;conferir;fora do prazo;15;;3;3 dias úteis
+31;conferir;fora do prazo;30;16;;3 dias úteis, atravessando o Carnaval (12/02 para 19/02)
+32;conferir;fora do prazo;40;;12;4 dias úteis
+33;conferir;fora do prazo;42;20;;5 dias úteis, último valor aceito
+34;só no extrato;;9;;;tarifa bancária sem baixa
+35;só no extrato;;21;;;pagamento adiantado, antes da nota
+36;só no extrato;;32;;;PIX sem identificação
+37;só no extrato;;19;;;6 dias úteis de diferença: par do caso 40, já fora do limite
+38;só no ERP;;;;8;cheque emitido e ainda não descontado
+39;só no ERP;;;23;;baixa sem dinheiro nesta conta
+40;só no ERP;;;2;;6 dias úteis de diferença: par do caso 37, já fora do limite

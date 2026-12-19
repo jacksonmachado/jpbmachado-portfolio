@@ -1,6 +1,6 @@
 # Conciliação bancária automatizada
 
-**Status:** em andamento. Regras definidas; código ainda não escrito.
+**Status:** em andamento. Regras e dados fictícios prontos; código ainda não escrito.
 
 Compara o extrato do banco com os títulos baixados no ERP (contas a pagar e a receber) e
 separa o que bate, o que precisa ser conferido e o que está pendente.
@@ -36,6 +36,25 @@ as pendências.
   da comparação.
 
 **Saída:** a lista de lançamentos, cada um com a sua situação e, quando for `conferir`, o motivo.
+
+## Dados de teste
+
+A pasta `dados/` tem 40 casos fictícios de fevereiro de 2026:
+
+| Situação | Casos |
+|---|---|
+| `ok` | 22 |
+| `conferir` (mais de um candidato) | 6 |
+| `conferir` (fora do prazo) | 5 |
+| `só no extrato` | 4 |
+| `só no ERP` | 3 |
+
+- `extrato.csv`, `contas_receber.csv` e `contas_pagar.csv` são as entradas.
+- `dias_sem_expediente.csv` traz os dias em que os bancos não abriram, além de sábados e domingos.
+- `gabarito.csv` diz o resultado esperado de cada caso e em que linha de cada planilha ele está
+  (a linha 1 é o cabeçalho). Serve para testar o script, que não deve lê-lo como entrada.
+
+Os arquivos usam ponto e vírgula como separador, vírgula decimal e data no formato dia/mês/ano.
 
 ## Regras
 
@@ -85,4 +104,5 @@ pendência a mais. A pendência custa um minuto de alguém; a ligação errada e
 ## Uso de IA
 
 IA como tutora e revisora. As regras foram definidas por mim, em conversa com a IA, que redigiu
-este README a partir do meu rascunho e das minhas decisões.
+este README a partir do meu rascunho e das minhas decisões. Os dados fictícios e o gabarito
+foram gerados pela IA a partir dessas regras.
