@@ -22,6 +22,22 @@ Aplicação local em Python + Streamlit para importar relatórios de títulos a 
 
 O navegador abrirá a aplicação local. O banco é criado em `dados/cobranca.sqlite3`, e os backups diários ficam inicialmente na pasta `backups`. No botão **Configurações** da barra lateral, você pode trocar a pasta dos backups, personalizar o nome, logo e cor, cadastrar os dados da empresa e uma assinatura de e-mail com texto e imagem, escolher o tema e o tamanho do texto e ajustar a cadência dos e-mails e o prazo para encaminhar clientes à negociação.
 
+## Experimentar com dados fictícios
+
+Dois relatórios inventados, no formato do ERP, simulam dois dias seguidos. Com o ambiente virtual ativado:
+
+```powershell
+python -m pip install -r demonstracao/requirements.txt
+python demonstracao/gerar_relatorios.py
+```
+
+Os arquivos ficam em `demonstracao/saida`, com datas calculadas a partir de hoje.
+
+1. Em **Importar relatório ERP**, prepare o `relatorio_dia_1.xls`, baixe a planilha estruturada e confirme a **Conciliação diária**.
+2. Repita com o `relatorio_dia_2.xls`. A conferência mostra quatro títulos que saíram do relatório, e serão marcados como pagos, e três novos.
+
+Há também vendas à vista, que o sistema separa, e duplicatas com o mesmo número, que ele mantém distintas. Use uma instalação sem dados reais.
+
 ## Fluxo diário
 
 1. Em **Importar relatório ERP**, abra **Preparar relatório do ERP** e carregue o arquivo padrão `.xls` de **Títulos a Receber — opção por cliente**. O sistema extrai o código e nome do cliente, o código `EMP`, `DUPLICATA`, `DT.CAD.`, `DT.VENC.` e o valor original de `VR.DUPLIC.`. Confira a prévia e baixe o `.xlsx` estruturado. Essa etapa não grava dados no sistema.
