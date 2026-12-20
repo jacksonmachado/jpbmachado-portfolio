@@ -80,4 +80,4 @@ O alerta de negativação é exibido ao completar cinco dias corridos após o ve
 
 ## Uso de IA
 
-O problema é uma rotina do setor de contas a receber, e as regras foram definidas por mim. O código foi escrito com IA (Codex e Claude Code), sob minha direção, e conferido com testes automatizados e dados fictícios.
+O problema é uma rotina do setor de contas a receber, e as regras foram definidas por mim. O código foi escrito com IA, sob minha direção, e conferido com testes automatizados e dados fictícios. Modelos usados: Luna, da OpenAI (no Codex), e Claude Opus 5.5, da Anthropic (no Claude Code).

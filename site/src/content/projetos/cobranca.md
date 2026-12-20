@@ -8,8 +8,9 @@ ordem: 1
 descricao: "Programa que lê o relatório diário de títulos vencidos do ERP, mostra o que cobrar no dia, prepara os e-mails, calcula os acordos e aponta o que foi pago. Roda no próprio computador."
 ferramentas: Python (pandas) · Streamlit · SQLite · Excel · PDF
 dados: Fictícios. Clientes, números e valores inventados para a demonstração
-usoIA: "O problema é uma rotina do setor de contas a receber, e as regras foram definidas por mim. O código foi escrito com IA (Codex e Claude Code), sob minha direção, e conferido com testes automatizados e dados fictícios."
+usoIA: "O problema é uma rotina do setor de contas a receber, e as regras foram definidas por mim. O código foi escrito com IA, sob minha direção, e conferido com testes automatizados e dados fictícios. Modelos usados: Luna, da OpenAI (no Codex), e Claude Opus 5.5, da Anthropic (no Claude Code)."
 github: https://github.com/jacksonmachado/jpbmachado-portfolio/tree/main/projetos/cobranca
+publicado: 2026-12-20
 aprendi: "[ESCREVER: o que foi difícil, o que você faria diferente]"
 ---
 
