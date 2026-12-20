@@ -2,7 +2,7 @@
 // Página inicial — baseada no protótipo "C · Técnico escuro".
 import BaseLayout from '../layouts/BaseLayout.astro';
 import CartaoProjeto from '../components/CartaoProjeto.astro';
-import PreviaConciliacao from '../components/PreviaConciliacao.astro';
+import PreviaCobranca from '../components/PreviaCobranca.astro';
 import ListaNotas from '../components/ListaNotas.astro';
 import { buscarProjetos, buscarNotas, temPagina } from '../dados/colecoes';
 import { foto } from '../dados/perfil';
@@ -18,15 +18,15 @@ const notasRecentes = (await buscarNotas()).slice(0, 3);
       <p class="hero-sobrelinha mono">Jackson Machado</p>
       <h1>Automação e simplificação de processos.</h1>
       <p class="hero-texto">
-        Projetos práticos de conciliação, tributos e análise de demonstrações, com Excel, Python e
-        dados fictícios ou públicos. Código aberto, premissas à vista.
+        Projetos práticos para rotinas contábeis e financeiras, com Python, Excel e dados fictícios
+        ou públicos. Código aberto, premissas à vista.
       </p>
       <div class="hero-botoes">
         <a class="botao botao-principal" href="/projetos">Ver projetos</a>
         <a class="botao botao-secundario" href="https://github.com/jacksonmachado">Código no GitHub</a>
       </div>
     </div>
-    <PreviaConciliacao />
+    <PreviaCobranca />
   </section>
 
   <section id="projetos" class="container secao">
@@ -57,8 +57,8 @@ const notasRecentes = (await buscarNotas()).slice(0, 3);
     <div class="caixa">
       <h2>Método</h2>
       <p>
-        Dados fictícios ou públicos. Fontes e premissas citadas. IA como tutora e revisora,
-        declarada. Erros corrigidos em público.
+        Dados fictícios ou públicos. Fontes e premissas citadas. Uso de IA declarado em
+        cada projeto. Erros corrigidos em público.
       </p>
     </div>
   </section>

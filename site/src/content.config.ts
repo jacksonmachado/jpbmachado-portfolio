@@ -22,6 +22,7 @@ const projetos = defineCollection({
     publicado: z.coerce.date().optional(), // AAAA-MM-DD
     revisado: z.coerce.date().optional(), // AAAA-MM-DD
     usoIA: z.string().optional(), // como a IA foi usada neste projeto
+    aprendi: z.string().optional(), // "O que eu aprendi"; com marcador, só aparece no computador
     referencias: z
       .array(
         z.object({

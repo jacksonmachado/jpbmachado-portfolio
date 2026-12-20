@@ -1,6 +1,6 @@
 # Conciliação bancária automatizada
 
-**Status:** em andamento. Regras e dados fictícios prontos; código ainda não escrito.
+**Status:** planejado. Regras e dados fictícios prontos; código ainda não escrito.
 
 Compara o extrato do banco com os títulos baixados no ERP (contas a pagar e a receber) e
 separa o que bate, o que precisa ser conferido e o que está pendente.
@@ -103,6 +103,6 @@ pendência a mais. A pendência custa um minuto de alguém; a ligação errada e
 
 ## Uso de IA
 
-IA como tutora e revisora. As regras foram definidas por mim, em conversa com a IA, que redigiu
+As regras foram definidas por mim, em conversa com a IA, que redigiu
 este README a partir do meu rascunho e das minhas decisões. Os dados fictícios e o gabarito
 foram gerados pela IA a partir dessas regras.

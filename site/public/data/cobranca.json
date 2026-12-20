@@ -1,0 +1,36 @@
+{
+  "gerado_em": "2026-12-20",
+  "faixas": [
+    {
+      "faixa": "1–5 dias",
+      "boletos": 9,
+      "valor": 9310.4
+    },
+    {
+      "faixa": "6–15 dias",
+      "boletos": 4,
+      "valor": 2113.7
+    },
+    {
+      "faixa": "16–30 dias",
+      "boletos": 3,
+      "valor": 9800.75
+    },
+    {
+      "faixa": "31–60 dias",
+      "boletos": 4,
+      "valor": 4990.0
+    },
+    {
+      "faixa": "Mais de 60 dias",
+      "boletos": 3,
+      "valor": 6900.6
+    }
+  ],
+  "em_aberto": 23,
+  "valor_em_aberto": 33115.45,
+  "titulos_no_relatorio": 26,
+  "a_vista": 3,
+  "novos": 3,
+  "baixados": 4
+}
