@@ -1,13 +1,12 @@
-// Dados pessoais usados em /sobre e na página inicial.
+// Dados pessoais usados em /sobre.
 // Itens entre colchetes são marcadores: enquanto existirem, o trecho não aparece no site.
 
-// Foto: coloque o arquivo em site/public/ (ex.: site/public/foto.jpg)
-// e troque null por '/foto.jpg'. O site deixa a foto em preto e branco.
-export const foto: string | null = null;
+// Foto: arquivo em site/public/. Para esconder, troque por null. O site deixa a foto em preto e branco.
+export const foto: string | null = '/foto.webp';
 
 // Formação: enquanto for null, a caixa "Formação" não aparece em /sobre.
 export const formacao: string | null =
-  'Mestrado na área de Física da Matéria Condensada e graduação em Física.';
+  'Ciências Contábeis (cursando). Mestrado na área de Física da Matéria Condensada e graduação em Física.';
 
 // Dissertação: aparece dentro da caixa "Formação". Dados conferidos na página oficial (link).
 export const dissertacao = {
