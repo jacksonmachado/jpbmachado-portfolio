@@ -155,6 +155,50 @@ class ImportAndReconciliationTests(CobrançaTestCase):
         self.assertIn("Duplicata reaberta", events)
 
 
+class SettledAgreementTests(CobrançaTestCase):
+    """A baixa no ERP só é feita após a quitação; até lá o boleto continua no relatório."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.rows = [("Cliente A", "DUP-001", TODAY - timedelta(days=40), 1000)]
+        self.report = pd.DataFrame(self.rows, columns=list(COLUMNS.values()))
+        self.import_rows(self.rows, file_hash="dia-1")
+        self.agreement_id, _ = core.save_client_negotiation(
+            "Cliente A", 0, [TODAY + timedelta(days=10)], db_path=self.db,
+        )
+
+    def set_installment(self, status: str) -> str:
+        rows = core.installments_frame(self.agreement_id, self.db).to_dict("records")
+        return core.update_agreement_installments(self.agreement_id, [{**row, "status": status} for row in rows], self.db)
+
+    def preview(self) -> dict:
+        return core.preview_statement(self.report, COLUMNS, db_path=self.db, file_hash="dia-2")
+
+    def test_settled_agreement_invoice_stays_paid_and_is_listed_for_erp(self) -> None:
+        self.assertEqual(self.set_installment("Paga"), "Concluído")
+        preview = self.preview()
+        self.assertEqual(preview["reopened"], [])
+        self.assertEqual([item["Duplicata"] for item in preview["awaiting_erp"]], ["DUP-001"])
+        self.assertEqual(self.import_rows(self.rows, file_hash="dia-2")["reopened"], 0)
+        self.assertEqual(self.invoice_row()["status"], "Pago")
+        self.assertFalse(core.contact_due("DUP-001", self.db))
+
+    def test_agreement_in_progress_is_not_listed_for_erp(self) -> None:
+        self.assertEqual(self.preview()["awaiting_erp"], [])
+
+    def test_installment_marked_paid_by_mistake_returns_to_the_agreement(self) -> None:
+        self.set_installment("Paga")
+        self.assertEqual(self.set_installment("Pendente"), "Ativo")
+        self.import_rows(self.rows, file_hash="dia-2")
+        self.assertEqual(self.invoice_row()["status"], "Negociado")
+
+    def test_invoice_paid_outside_an_agreement_is_still_reopened(self) -> None:
+        self.import_rows([("Cliente B", "DUP-002", TODAY - timedelta(days=5), 50)], file_hash="dia-2")
+        self.set_invoice_status("DUP-002", "Pago")
+        self.import_rows([("Cliente B", "DUP-002", TODAY - timedelta(days=5), 50)], file_hash="dia-3")
+        self.assertEqual(self.invoice_row("DUP-002")["status"], "Aberto")
+
+
 class ManualInvoiceReconciliationTests(CobrançaTestCase):
     """Boletos avulsos não constam no ERP e não podem ser baixados por ausência."""
 

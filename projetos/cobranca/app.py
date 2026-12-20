@@ -609,6 +609,10 @@ with tab_import:
                 preview_metrics[4].metric("Reabertos", len(reconciliation["reopened"]))
                 preview_metrics[5].metric("Ausentes a baixar", f"{len(reconciliation['paid'])} · R$ {paid_value:,.2f}" if reconcile else "Não aplicável")
 
+                if reconciliation["awaiting_erp"]:
+                    st.warning("**Acordo quitado: falta dar baixa no ERP.** Estes boletos ainda aparecem no relatório, mas já foram pagos por acordo e não voltarão para a cobrança.")
+                    st.dataframe(pd.DataFrame(reconciliation["awaiting_erp"]), use_container_width=True, hide_index=True, column_config={"Valor": st.column_config.NumberColumn(format="R$ %.2f")})
+
                 if reconcile and reconciliation["paid"]:
                     st.markdown("**Títulos ausentes que serão marcados como pagos**")
                     st.dataframe(pd.DataFrame(reconciliation["paid"]), use_container_width=True, hide_index=True, column_config={"Valor": st.column_config.NumberColumn(format="R$ %.2f")})
@@ -1206,7 +1210,7 @@ with tab_tracking:
         if agreement["agreement_status"] == "Ativo":
             with st.expander("O cliente parou de pagar este acordo"):
                 st.write(
-                    "Os boletos continuam baixados. O valor das parcelas pendentes fica guardado como saldo remanescente, "
+                    "Os boletos continuam baixados no banco e não voltam para a cobrança. O valor das parcelas pendentes fica guardado como saldo remanescente, "
                     "com os detalhes do acordo, para uma nova cobrança."
                 )
                 pending_total = float(installments.loc[installments["status"] == "Pendente", "amount"].sum()) if not installments.empty else 0.0
@@ -1231,17 +1235,6 @@ with tab_tracking:
                 try:
                     core.reactivate_broken_agreement(agreement_id)
                     core.export_backup()
-                    st.rerun()
-                except ValueError as error:
-                    st.error(str(error))
-        if agreement["agreement_status"] == "Concluído":
-            st.warning("Cancelar este acordo reabre os boletos vinculados e os devolve à carteira de cobranças.")
-            confirm_cancel = st.checkbox("Confirmo o cancelamento e a reabertura dos boletos", key=f"confirm_cancel_agreement_{agreement_id}")
-            if st.button("Cancelar acordo concluído", key=f"cancel_completed_agreement_{agreement_id}", disabled=not confirm_cancel):
-                try:
-                    reopened = core.cancel_completed_agreement(agreement_id)
-                    core.export_backup()
-                    st.success(f"Acordo cancelado. {reopened} boleto(s) voltaram à carteira em aberto.")
                     st.rerun()
                 except ValueError as error:
                     st.error(str(error))

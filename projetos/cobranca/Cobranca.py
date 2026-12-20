@@ -810,6 +810,17 @@ def _resolve_statement_identities(
     return resolved
 
 
+def _settled_agreement_invoices(db: sqlite3.Connection) -> set[str]:
+    """Boletos de acordos quitados: continuam no relatório até a baixa no ERP, mas não são cobrados."""
+    return {
+        row["invoice_number"]
+        for row in db.execute(
+            "SELECT DISTINCT ni.invoice_number FROM negotiation_invoices ni "
+            "JOIN negotiations n ON n.id=ni.negotiation_id WHERE n.agreement_status='Concluído'"
+        )
+    }
+
+
 def preview_statement(
     frame: pd.DataFrame,
     columns: dict[str, str],
@@ -824,7 +835,7 @@ def preview_statement(
     records = _statement_records(frame, columns, allow_empty=True)
     if file_hash is None:
         file_hash = hashlib.sha256(pd.util.hash_pandas_object(frame, index=True).values.tobytes()).hexdigest()
-    preview: dict[str, Any] = {"duplicate": False, "added": [], "updated": [], "reopened": [], "paid": [], "rows": len(records)}
+    preview: dict[str, Any] = {"duplicate": False, "added": [], "updated": [], "reopened": [], "paid": [], "awaiting_erp": [], "rows": len(records)}
     with connect(db_path) as db:
         already = db.execute(
             "SELECT 1 FROM import_batches WHERE import_date = ? AND file_hash = ?",
@@ -843,7 +854,7 @@ def preview_statement(
             row["invoice_key"]: row["source_invoice_number"]
             for row in db.execute("SELECT invoice_key, source_invoice_number FROM invoice_identity_map")
         }
-        # Boletos de acordo quebrado continuam baixados: a dívida passou a ser o saldo do acordo.
+        # Boletos de acordo quebrado continuam baixados no banco: a dívida passou a ser o saldo do acordo.
         active_agreements = {
             row["invoice_number"]
             for row in db.execute(
@@ -851,6 +862,7 @@ def preview_statement(
                 "JOIN negotiations n ON n.id=ni.negotiation_id WHERE n.agreement_status IN ('Ativo', 'Quebrado')"
             )
         }
+        settled_agreements = _settled_agreement_invoices(db)
         current = {record[1] for record in records}
         if ignored_frame is not None and not ignored_frame.empty:
             ignored_records = _statement_records(ignored_frame, columns, allow_empty=True)
@@ -863,7 +875,10 @@ def preview_statement(
                 preview["added"].append(item)
                 continue
             manually_paid = existing["status"] == "Pago" and bool(existing["manual_paid"])
-            new_status = "Pago" if manually_paid else ("Negociado" if invoice in active_agreements else "Aberto")
+            settled = existing["status"] == "Pago" and invoice in settled_agreements
+            if settled:
+                preview["awaiting_erp"].append({**item, "Duplicata": source_numbers.get(invoice, invoice)})
+            new_status = "Pago" if manually_paid or settled else ("Negociado" if invoice in active_agreements else "Aberto")
             if existing["status"] != new_status and new_status == "Aberto":
                 preview["reopened"].append(item)
             elif (existing["customer"], existing["amount"], existing["due_date"], existing["customer_code"], existing["emp_code"]) != (customer, amount, due, customer_code, emp_code):
@@ -913,6 +928,7 @@ def import_statement(
             row["invoice_number"]
             for row in db.execute("SELECT invoice_number FROM invoices WHERE status='Aberto' AND manual_entry=0")
         }
+        settled_agreements = _settled_agreement_invoices(db)
         current = {record[1] for record in records}
         now = datetime.now().isoformat(timespec="seconds")
         for customer, invoice, due, amount, customer_code, emp_code in records:
@@ -932,7 +948,8 @@ def import_statement(
                     (invoice,),
                 ).fetchone()
                 manual_payment_confirmed = existing["status"] == "Pago" and bool(existing["manual_paid"])
-                new_status = "Pago" if manual_payment_confirmed else ("Negociado" if active_agreement else "Aberto")
+                settled = existing["status"] == "Pago" and invoice in settled_agreements
+                new_status = "Pago" if manual_payment_confirmed or settled else ("Negociado" if active_agreement else "Aberto")
                 if existing["status"] != new_status and new_status == "Aberto":
                     _log(db, invoice, "Duplicata reaberta", "Duplicata reapareceu em novo extrato.", import_date)
                     reopened += 1
@@ -2885,7 +2902,7 @@ def break_agreement(
 ) -> float:
     """Encerra um acordo não cumprido e guarda à parte o saldo que falta pagar.
 
-    Os boletos do acordo continuam baixados: a dívida passa a ser o saldo remanescente.
+    Os boletos do acordo continuam baixados no banco: a dívida passa a ser o saldo remanescente.
     """
     when = when or date.today()
     reason = str(reason).strip()
@@ -2933,38 +2950,6 @@ def reactivate_broken_agreement(
             (negotiation_id,),
         )
         _log(db, None, "Acordo reativado", f"Acordo #{negotiation_id} de {agreement['client']} voltou ao acompanhamento de parcelas.", when)
-
-
-def cancel_completed_agreement(
-    negotiation_id: int,
-    db_path: Path | str = DB_PATH,
-    when: date | None = None,
-) -> int:
-    """Cancel a completed agreement and return its invoices to the open portfolio."""
-    when = when or date.today()
-    with connect(db_path) as db:
-        agreement = db.execute(
-            "SELECT client, agreement_status FROM negotiations WHERE id=?", (negotiation_id,)
-        ).fetchone()
-        if not agreement:
-            raise ValueError("Acordo não encontrado.")
-        if agreement["agreement_status"] != "Concluído":
-            raise ValueError("Somente acordos concluídos podem ser cancelados por esta ação.")
-        invoices = db.execute(
-            "SELECT invoice_number FROM negotiation_invoices WHERE negotiation_id=?", (negotiation_id,)
-        ).fetchall()
-        if not invoices:
-            raise ValueError("O acordo não possui boletos vinculados.")
-        db.execute("UPDATE negotiations SET agreement_status='Cancelado' WHERE id=?", (negotiation_id,))
-        now = datetime.now().isoformat(timespec="seconds")
-        for row in invoices:
-            db.execute(
-                "UPDATE invoices SET status='Aberto', manual_paid=0, updated_at=? WHERE invoice_number=? AND status='Pago'",
-                (now, row["invoice_number"]),
-            )
-            _log(db, row["invoice_number"], "Acordo cancelado", f"Acordo #{negotiation_id} de {agreement['client']} cancelado; boleto devolvido à carteira em aberto.", when)
-        _log(db, None, "Acordo cancelado", f"Acordo #{negotiation_id} de {agreement['client']} cancelado; {len(invoices)} boleto(s) devolvido(s) à carteira em aberto.", when)
-        return len(invoices)
 
 
 def reset_operational_data(db_path: Path | str = DB_PATH) -> dict[str, int]:
