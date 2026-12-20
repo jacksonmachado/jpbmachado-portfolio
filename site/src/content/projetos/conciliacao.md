@@ -1,9 +1,9 @@
 ---
 titulo: Conciliação bancária automatizada
-resumo: Extrato e razão fictícios conciliados por script e por planilha, com comparação do tempo de cada método.
+resumo: "Extrato do banco comparado com os títulos baixados no ERP, com dados fictícios: o que bate, o que conferir e o que está pendente."
 etiquetas: [python, excel]
-status: em andamento
-ordem: 1
+status: planejado
+ordem: 3
 
 # ---- Campos da página do projeto (apague o que não usar) ----
 descricao: "[ABERTURA: 2 ou 3 frases dizendo o que o projeto faz e qual o objetivo.]"
@@ -11,7 +11,7 @@ ferramentas: Python (pandas) · Excel
 dados: Fictícios, criados para o projeto
 # publicado: AAAA-MM-DD   ← tire o # e coloque a data quando publicar
 # revisado: AAAA-MM-DD
-usoIA: "IA como tutora e revisora: [COMO A IA FOI USADA NESTE PROJETO]"
+usoIA: "[COMO A IA FOI USADA NESTE PROJETO]"
 referencias: []
 # Exemplo de referência:
 # referencias:

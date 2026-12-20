@@ -6,6 +6,7 @@
 import { render } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { buscarProjetos, temPagina, formatarData } from '../../dados/colecoes';
+import { temMarcador } from '../../dados/marcadores';
 
 // Diz ao Astro quais páginas criar: uma por projeto que já tem página.
 export async function getStaticPaths() {
@@ -20,6 +21,9 @@ const { projeto, proximo } = Astro.props;
 const p = projeto.data;
 const { Content } = await render(projeto);
 
+// Enquanto tiver marcador, "O que eu aprendi" aparece só em npm run dev, nunca no site publicado.
+const mostrarAprendi = p.aprendi && (import.meta.env.DEV || !temMarcador(p.aprendi));
+
 const numero = String(p.ordem).padStart(2, '0');
 const data = (d?: Date) => (d ? formatarData(d) : '—');
 ---
@@ -30,7 +34,7 @@ const data = (d?: Date) => (d ? formatarData(d) : '—');
 
     <header class="topo">
       <p class="mono etiquetas">
-        projeto {numero} · {p.etiquetas.join(' · ')} ·
+        projeto {numero} · {p.etiquetas.join(' · ')} ·{' '}
         <span class:list={{ ativo: p.status !== 'planejado' }}>{p.status}</span>
       </p>
       <h1>{p.titulo}</h1>
@@ -52,6 +56,12 @@ const data = (d?: Date) => (d ? formatarData(d) : '—');
     <div class="corpo">
       <article class="conteudo">
         <Content />
+        {mostrarAprendi && (
+          <>
+            <h2 id="o-que-eu-aprendi">O que eu aprendi</h2>
+            <p>{p.aprendi}</p>
+          </>
+        )}
       </article>
 
       <aside class="lateral" aria-label="Informações do projeto">
@@ -72,7 +82,7 @@ const data = (d?: Date) => (d ? formatarData(d) : '—');
 
         <section class="caixa-lateral" aria-labelledby="uso-ia">
           <h2 id="uso-ia">Uso de IA</h2>
-          <p>{p.usoIA ?? 'IA como tutora e revisora.'}</p>
+          <p>{p.usoIA ?? 'Código escrito com IA, sob minha direção.'}</p>
         </section>
 
         <section class="caixa-lateral" aria-labelledby="referencias">
@@ -317,6 +327,25 @@ const data = (d?: Date) => (d ? formatarData(d) : '—');
     font-size: 24px;
     font-weight: 400;
     color: var(--destaque);
+  }
+
+  /* Imagens das telas */
+  .conteudo :global(figure) {
+    margin: 24px 0;
+  }
+
+  .conteudo :global(img) {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--borda);
+    border-radius: 10px;
+  }
+
+  .conteudo :global(figcaption) {
+    margin-top: 8px;
+    font-size: 14px;
+    color: var(--discreto);
   }
 
   /* Trecho de código */

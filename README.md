@@ -36,4 +36,6 @@ Outros comandos (dentro de `site/`):
 
 ## Uso de IA
 
-IA como tutora e revisora. Os projetos de `projetos/` são de minha autoria.
+O código dos projetos e do site é escrito com IA, sob minha direção: eu defino o problema, as
+regras e o que precisa ser testado, confiro os resultados e decido o que entra. Cada projeto
+declara como a IA foi usada.

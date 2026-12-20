@@ -36,6 +36,9 @@ Os arquivos ficam em `demonstracao/saida`, com datas calculadas a partir de hoje
 1. Em **Importar relatório ERP**, prepare o `relatorio_dia_1.xls`, baixe a planilha estruturada e confirme a **Conciliação diária**.
 2. Repita com o `relatorio_dia_2.xls`. A conferência mostra quatro títulos que saíram do relatório, e serão marcados como pagos, e três novos.
 
+Para atualizar os números mostrados no site, rode `python demonstracao/resumo_para_o_site.py`.
+Ele usa um banco temporário e salva o resumo em `site/public/data/cobranca.json`.
+
 Há também vendas à vista, que o sistema separa, e duplicatas com o mesmo número, que ele mantém distintas. Use uma instalação sem dados reais.
 
 ## Fluxo diário
@@ -74,3 +77,7 @@ O alerta de negativação é exibido ao completar cinco dias corridos após o ve
 - A negociação calcula multa única e juros simples ao dia sobre o principal, com as taxas definidas em **Configurações** (padrão: 1% e 0,27% ao dia). Cada acordo guarda as taxas com que foi feito. O desconto incide somente sobre a multa e os juros; parcelas vencem a cada 30 dias, com diferença de centavos distribuída entre as primeiras parcelas.
 - Boleto que vence no sábado ou domingo pode ser pago na segunda-feira sem encargos. Depois disso, os juros contam desde o vencimento original. Feriados ainda não são considerados.
 - A ausência da duplicata em uma nova lista completa é tratada como pagamento. Se a duplicata reaparecer em uma importação posterior, ela será reaberta e registrada no histórico.
+
+## Uso de IA
+
+O problema é uma rotina do setor de contas a receber, e as regras foram definidas por mim. O código foi escrito com IA (Codex e Claude Code), sob minha direção, e conferido com testes automatizados e dados fictícios.

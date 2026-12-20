@@ -23,7 +23,7 @@ O site mostra projetos práticos de contabilidade (conciliação, tributos, aná
 ## 3. Divisão de autoria (regra importante)
 
 - **O site** (layout, páginas, componentes, estilo, configuração): você pode construir.
-- **Os projetos de portfólio** (pasta `projetos/`: lógica da conciliação, premissas do simulador, análises): Jackson é o autor. Atue como **tutor e revisor**: explique, aponte erros, sugira melhorias, mas não escreva a solução completa sem que ele peça explicitamente. Ele precisa conseguir explicar cada linha numa entrevista.
+- **Os projetos de portfólio** (pasta `projetos/`): o desenvolvimento acontece pelo Claude Code. Você escreve o código; Jackson define o problema e as regras, testa e decide. Explique o que cada parte faz, para que ele consiga apresentar o projeto numa entrevista.
 - **Textos técnicos** (contábeis e tributários): Jackson verifica cada afirmação contra a fonte. Nunca invente números, normas, datas ou estatísticas. Use marcadores como `[N]`, `[DATA]` ou `[FONTE]` quando faltar informação.
 
 ## 4. Tecnologia
@@ -52,15 +52,15 @@ O site mostra projetos práticos de contabilidade (conciliação, tributos, aná
 │   └── public/
 │       ├── data/             ← JSON/CSV gerados pelos scripts Python
 │       └── downloads/        ← planilhas modelo
-└── projetos/                 ← Python (autoria do Jackson)
-    ├── conciliacao/          ← em andamento
+└── projetos/                 ← Python (regras do Jackson, código com IA)
+    ├── conciliacao/          ← planejado (regras e dados prontos)
     ├── canhotos/             ← planejado (digitalização, Decreto nº 10.278/2020)
-    ├── cobranca/             ← planejado (aging e régua de cobrança)
+    ├── cobranca/             ← em andamento (carteira, e-mails e acordos)
     ├── simulador-cbs/        ← planejado
     └── analise-cvm/          ← planejado
 ```
 
-**Foco dos projetos (decidido em 16/12/2026):** mostrar **automação** aplicada à contabilidade. Prioridade: conciliação → canhotos → cobrança. Ideia guardada para depois: monitor de alterações tributárias (robô agendado; a parte com IA só numa fase posterior).
+**Foco dos projetos (decidido em 16/12/2026):** mostrar **automação** aplicada à contabilidade. Prioridade: cobrança → canhotos → conciliação (revista em 20/12/2026). Ideia guardada para depois: monitor de alterações tributárias (robô agendado; a parte com IA só numa fase posterior).
 
 ## 6. Páginas
 
@@ -110,7 +110,7 @@ Protótipo de referência: https://claude.ai/artifact/VfJQVpwPKKnNkj37p6W7j2 (ar
 - Identificar claramente o que é exercício, simulação ou dado fictício.
 - Nunca usar dados de clientes, empregadores ou terceiros.
 - Citar fontes e normas, com data de consulta quando puderem mudar.
-- Declarar o uso de IA em cada projeto e na página Sobre: "IA como tutora e revisora".
+- Declarar o uso de IA em cada projeto e na página Sobre: código escrito com IA, sob direção do Jackson.
 - Não oferecer serviços contábeis. O aviso sobre isso saiu do site a pedido do Jackson (18/12/2026); o rodapé diz: "Portfólio em constante evolução".
 - Erros relevantes corrigidos publicamente (página ou seção de correções).
 
