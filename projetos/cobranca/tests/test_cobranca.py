@@ -461,6 +461,63 @@ class NegotiationTests(CobrançaTestCase):
             core.update_agreement_installments(agreement_id, [update | {"status": "Pendente"}] * 2, self.db)
 
 
+class ChargeRuleTests(CobrançaTestCase):
+    """Multa e juros: taxas configuráveis e vencimento no fim de semana."""
+
+    SATURDAY = date(2026, 12, 12)
+
+    def charges(self, due: date, as_of: date) -> tuple:
+        result = core.calculate_negotiation(1000, due, as_of)
+        return result["fine"], result["interest"]
+
+    def test_weekend_due_date_can_be_paid_on_monday_without_charges(self) -> None:
+        self.assertEqual(self.SATURDAY.weekday(), 5)
+        sunday, monday = self.SATURDAY + timedelta(days=1), self.SATURDAY + timedelta(days=2)
+        for due in (self.SATURDAY, sunday):
+            with self.subTest(due=due):
+                self.assertEqual(self.charges(due, sunday), (0, 0))
+                self.assertEqual(self.charges(due, monday), (0, 0))
+
+    def test_after_monday_interest_counts_from_the_original_due_date(self) -> None:
+        tuesday = self.SATURDAY + timedelta(days=3)
+        self.assertEqual(self.charges(self.SATURDAY, tuesday), (10, 8.10))
+        self.assertEqual(self.charges(self.SATURDAY + timedelta(days=1), tuesday), (10, 5.40))
+
+    def test_weekday_due_date_is_charged_from_the_next_day(self) -> None:
+        friday = self.SATURDAY - timedelta(days=1)
+        self.assertEqual(self.charges(friday, friday), (0, 0))
+        self.assertEqual(self.charges(friday, self.SATURDAY), (10, 2.70))
+
+    def test_default_rates_are_the_ones_printed_on_the_invoice(self) -> None:
+        self.assertEqual(core.charge_rates(self.db), {"fine_percent": 1.0, "interest_percent": 0.27})
+
+    def test_configured_rates_are_used_and_stored_in_the_agreement(self) -> None:
+        self.seed_invoice(amount=1000, days_overdue=20)
+        core.set_setting("fine_percent", 2.0, self.db)
+        core.set_setting("interest_daily_percent", 0.033, self.db)
+        agreement_id, result = core.save_client_negotiation("Cliente A", 0, [TODAY + timedelta(days=5)], db_path=self.db)
+        self.assertEqual((result["fine"], result["interest"], result["total"]), (20, 6.60, 1026.60))
+        core.set_setting("fine_percent", 1.0, self.db)
+        saved = core.negotiations_frame(self.db).iloc[0]
+        self.assertEqual((saved["fine_percent"], saved["interest_percent"]), (2.0, 0.033))
+
+    def test_rates_are_validated_and_shown_in_portuguese(self) -> None:
+        for rates in ({"fine_percent": -1}, {"interest_percent": 101}):
+            with self.subTest(rates=rates), self.assertRaises(ValueError):
+                core.calculate_negotiation(100, TODAY - timedelta(days=10), TODAY, **rates)
+        self.assertEqual([core.percent_label(value) for value in (1.0, 0.27, 0.033)], ["1%", "0,27%", "0,033%"])
+
+    def test_old_agreements_receive_the_rates_used_at_the_time(self) -> None:
+        self.seed_invoice()
+        core.save_client_negotiation("Cliente A", 0, [TODAY + timedelta(days=5)], db_path=self.db)
+        with core.connect(self.db) as db:
+            db.execute("ALTER TABLE negotiations DROP COLUMN fine_percent")
+            db.execute("ALTER TABLE negotiations DROP COLUMN interest_percent")
+        core.initialize(self.db)
+        saved = core.negotiations_frame(self.db).iloc[0]
+        self.assertEqual((saved["fine_percent"], saved["interest_percent"]), (1.0, 0.27))
+
+
 class BrokenAgreementTests(CobrançaTestCase):
     """Acordo quebrado: boletos continuam baixados e o saldo fica guardado à parte."""
 

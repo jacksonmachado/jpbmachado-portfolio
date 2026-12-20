@@ -131,6 +131,7 @@ if st.session_state.get("show_settings", False):
     while len(current_intervals) < 4:
         current_intervals.append([0, 2, 4, 5][len(current_intervals)])
     current_negotiation_threshold = int(core.get_setting("negotiation_threshold_days"))
+    current_rates = core.charge_rates()
     current_color = core.get_setting("brand_color")
     current_signature_text = core.get_setting("email_signature_text")
     current_signature_image = core.get_setting("email_signature_image")
@@ -202,6 +203,11 @@ if st.session_state.get("show_settings", False):
             help="O cliente ficará elegível quando tiver ao menos um boleto com mais dias de atraso do que o limite configurado.",
             key="config_negotiation_threshold_days",
         )
+        st.markdown("**Multa e juros por atraso**")
+        rate_cols = st.columns(2)
+        fine_input = rate_cols[0].number_input("Multa (%)", min_value=0.0, max_value=100.0, value=current_rates["fine_percent"], step=0.1, format="%.2f", key="config_fine_percent")
+        interest_input = rate_cols[1].number_input("Juros ao dia (%)", min_value=0.0, max_value=100.0, value=current_rates["interest_percent"], step=0.01, format="%.3f", key="config_interest_daily_percent")
+        st.caption("Use as taxas impressas no boleto. A mudança vale para novas propostas e acordos; os acordos já registrados mantêm as taxas com que foram feitos.")
         st.info("O alerta para início do processo de negativação continua sendo calculado automaticamente a partir de 5 dias do vencimento.")
     save_col, remove_col = st.columns(2)
     if save_col.button("Salvar configurações", type="primary"):
@@ -241,6 +247,8 @@ if st.session_state.get("show_settings", False):
             core.set_setting("backup_dir", str(backup_path))
             core.set_setting("email_intervals", interval_inputs)
             core.set_setting("negotiation_threshold_days", int(negotiation_threshold_input))
+            core.set_setting("fine_percent", float(fine_input))
+            core.set_setting("interest_daily_percent", float(interest_input))
             core.export_backup()
             st.session_state["config_message"] = "Configurações salvas."
             st.rerun()
@@ -970,7 +978,7 @@ with tab_negotiation:
         summary_placeholder = st.empty()
         col1, col2 = st.columns(2)
         discount = col1.number_input("Desconto sobre multa e juros (%)", min_value=0.0, max_value=100.0, value=0.0, step=0.5, key="client_negotiation_discount")
-        result = core.calculate_client_negotiation(customer_invoices, date.today(), discount)
+        result = core.calculate_client_negotiation(customer_invoices, date.today(), discount, **core.charge_rates())
         entry_amount = st.number_input(
             "Valor da entrada (R$)", min_value=0.0, max_value=1_000_000_000.0,
             value=0.0, step=100.0, format="%.2f", key="client_negotiation_entry",
@@ -993,12 +1001,12 @@ with tab_negotiation:
             st.markdown("**Resumo atualizado da dívida**")
             summary_cols = st.columns(6)
             summary_cols[0].metric("Principal", f"R$ {result['principal']:,.2f}")
-            summary_cols[1].metric("Multa (1%)", f"R$ {result['fine']:,.2f}")
-            summary_cols[2].metric("Juros", f"R$ {result['interest']:,.2f}")
+            summary_cols[1].metric(f"Multa ({core.percent_label(result['fine_percent'])})", f"R$ {result['fine']:,.2f}")
+            summary_cols[2].metric(f"Juros ({core.percent_label(result['interest_percent'])} ao dia)", f"R$ {result['interest']:,.2f}")
             summary_cols[3].metric("Desconto", f"R$ {result['discount']:,.2f}")
             summary_cols[4].metric("Total negociado", f"R$ {result['total']:,.2f}")
             summary_cols[5].metric("Saldo após entrada", f"R$ {installment_balance:,.2f}")
-            st.caption("Cada boleto é atualizado conforme seus dias de atraso. A multa e os juros são calculados por boleto; o desconto incide somente sobre a soma da multa e dos juros. O principal não recebe desconto.")
+            st.caption("Cada boleto é atualizado conforme seus dias de atraso. A multa e os juros são calculados por boleto; o desconto incide somente sobre a soma da multa e dos juros. O principal não recebe desconto. Boleto que vence no sábado ou domingo não tem encargos até a segunda-feira.")
         if entry_amount > result["total"]:
             st.error("A entrada não pode ser maior que o total negociado.")
         elif installment_balance > 0 and number == 0:

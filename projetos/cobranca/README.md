@@ -55,5 +55,6 @@ O alerta de negativação é exibido ao completar cinco dias corridos após o ve
 - A aplicação foi desenhada para uma pessoa operar por vez. O banco SQLite é local; compartilhe o Excel de backup, não o banco em uso simultâneo por várias pessoas.
 - Os intervalos iniciais entre mensagens são 0, 2, 4 e 5 dias de atraso e podem ser ajustados em **Configurações**.
 - Os contatos após os quatro e-mails são etapas indicativas configuráveis.
-- A negociação calcula multa única de 1% após o vencimento e juros simples de 0,27% ao dia sobre o principal. O desconto incide sobre o saldo atualizado; parcelas vencem a cada 30 dias, com diferença de centavos distribuída entre as primeiras parcelas.
+- A negociação calcula multa única e juros simples ao dia sobre o principal, com as taxas definidas em **Configurações** (padrão: 1% e 0,27% ao dia). Cada acordo guarda as taxas com que foi feito. O desconto incide somente sobre a multa e os juros; parcelas vencem a cada 30 dias, com diferença de centavos distribuída entre as primeiras parcelas.
+- Boleto que vence no sábado ou domingo pode ser pago na segunda-feira sem encargos. Depois disso, os juros contam desde o vencimento original. Feriados ainda não são considerados.
 - A ausência da duplicata em uma nova lista completa é tratada como pagamento. Se a duplicata reaparecer em uma importação posterior, ela será reaberta e registrada no histórico.

@@ -32,13 +32,19 @@ BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False
 DATA_DIR = BASE_DIR / "dados"
 DB_PATH = DATA_DIR / "cobranca.sqlite3"
 BACKUP_DIR = BASE_DIR / "backups"
-MULTA_RATE = 0.01
-JUROS_DAILY_RATE = 0.0027
+# Padrões; os valores em uso ficam na tela de Configurações.
+DEFAULT_FINE_PERCENT = 1.0
+DEFAULT_INTEREST_DAILY_PERCENT = 0.27
 
 
 def _money_round(value: float) -> float:
     """Round currency to cents using the conventional half-up rule."""
     return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def percent_label(value: float) -> str:
+    """Escreve a taxa em português: 0.27 vira '0,27%'."""
+    return f"{float(value):g}%".replace(".", ",")
 
 
 def _currency_label(value: float) -> str:
@@ -91,6 +97,8 @@ DEFAULT_SETTINGS = {
     "company_name": "Sua empresa",
     "email_intervals": [0, 2, 4, 5],
     "negotiation_threshold_days": 15,
+    "fine_percent": DEFAULT_FINE_PERCENT,
+    "interest_daily_percent": DEFAULT_INTEREST_DAILY_PERCENT,
     "followup_steps": [
         {"days": 7, "action": "Contato telefônico"},
         {"days": 15, "action": "Encaminhar para negociação"},
@@ -214,6 +222,8 @@ def initialize(db_path: Path | str = DB_PATH) -> None:
                 broken_at TEXT,
                 broken_reason TEXT NOT NULL DEFAULT '',
                 remaining_amount REAL NOT NULL DEFAULT 0,
+                fine_percent REAL NOT NULL DEFAULT 1.0,
+                interest_percent REAL NOT NULL DEFAULT 0.27,
                 FOREIGN KEY(invoice_number) REFERENCES invoices(invoice_number)
             );
             CREATE TABLE IF NOT EXISTS negotiation_invoices (
@@ -284,6 +294,10 @@ def initialize(db_path: Path | str = DB_PATH) -> None:
             db.execute("ALTER TABLE negotiations ADD COLUMN entry_due_date TEXT")
         if "pdf_path" not in negotiation_columns:
             db.execute("ALTER TABLE negotiations ADD COLUMN pdf_path TEXT")
+        # Acordos antigos foram calculados com as taxas que eram fixas no código.
+        for column, rate in (("fine_percent", 1.0), ("interest_percent", 0.27)):
+            if column not in negotiation_columns:
+                db.execute(f"ALTER TABLE negotiations ADD COLUMN {column} REAL NOT NULL DEFAULT {rate}")
         if "broken_at" not in negotiation_columns:
             db.execute("ALTER TABLE negotiations ADD COLUMN broken_at TEXT")
         if "remaining_amount" not in negotiation_columns:
@@ -336,6 +350,14 @@ def get_setting(key: str, db_path: Path | str = DB_PATH) -> Any:
             consolidated["body"] = re.sub(r"duplicata(?:\(s\)|s)?", use_parcela, body, flags=re.IGNORECASE)
         return templates
     return value
+
+
+def charge_rates(db_path: Path | str = DB_PATH) -> dict[str, float]:
+    """Taxas configuradas, no formato aceito pelas funções de cálculo."""
+    return {
+        "fine_percent": float(get_setting("fine_percent", db_path)),
+        "interest_percent": float(get_setting("interest_daily_percent", db_path)),
+    }
 
 
 def set_setting(key: str, value: Any, db_path: Path | str = DB_PATH) -> None:
@@ -1703,6 +1725,8 @@ def calculate_client_negotiation(
     invoices: pd.DataFrame,
     as_of: date,
     discount_percent: float = 0,
+    fine_percent: float = DEFAULT_FINE_PERCENT,
+    interest_percent: float = DEFAULT_INTEREST_DAILY_PERCENT,
 ) -> dict[str, Any]:
     if not 0 <= discount_percent <= 100:
         raise ValueError("O desconto deve estar entre 0% e 100%.")
@@ -1711,7 +1735,7 @@ def calculate_client_negotiation(
     details = []
     for row in invoices.itertuples():
         calculation = calculate_negotiation(
-            float(row.amount), date.fromisoformat(row.due_date), as_of, 0
+            float(row.amount), date.fromisoformat(row.due_date), as_of, 0, fine_percent, interest_percent
         )
         details.append({
             "invoice_number": str(row.invoice_number),
@@ -1734,6 +1758,8 @@ def calculate_client_negotiation(
         "discount": discount,
         "total": round(updated_total - discount, 2),
         "invoice_count": len(details),
+        "fine_percent": fine_percent,
+        "interest_percent": interest_percent,
         "max_days_overdue": max(item["days_overdue"] for item in details),
         "invoice_details": details,
     }
@@ -2288,13 +2314,30 @@ def mark_contact_unsent(
         )
 
 
-def calculate_negotiation(principal: float, due_date: date, as_of: date, discount: float = 0) -> dict[str, float | int]:
+def _last_day_without_charges(due_date: date) -> date:
+    """Vencimento no sábado ou domingo pode ser pago na segunda-feira (feriados não são considerados)."""
+    return due_date + timedelta(days=7 - due_date.weekday()) if due_date.weekday() >= 5 else due_date
+
+
+def calculate_negotiation(
+    principal: float,
+    due_date: date,
+    as_of: date,
+    discount: float = 0,
+    fine_percent: float = DEFAULT_FINE_PERCENT,
+    interest_percent: float = DEFAULT_INTEREST_DAILY_PERCENT,
+) -> dict[str, float | int]:
+    if not 0 <= fine_percent <= 100 or not 0 <= interest_percent <= 100:
+        raise ValueError("As taxas de multa e juros devem estar entre 0% e 100%.")
     if not 0 <= discount <= 100:
         raise ValueError("O desconto deve estar entre 0% e 100%.")
     days = max((as_of - due_date).days, 0)
     principal = _money_round(principal)
-    fine = _money_round(principal * MULTA_RATE) if days > 0 else 0.0
-    interest = _money_round(principal * JUROS_DAILY_RATE * days)
+    # Passado o prazo, os juros contam desde o vencimento original, não desde a segunda-feira.
+    charged_days = days if as_of > _last_day_without_charges(due_date) else 0
+    base = Decimal(str(principal)) / 100
+    fine = _money_round(base * Decimal(str(fine_percent))) if charged_days > 0 else 0.0
+    interest = _money_round(base * Decimal(str(interest_percent)) * charged_days)
     updated = _money_round(principal + fine + interest)
     discountable_total = _money_round(fine + interest)
     discount_amount = _money_round(discountable_total * discount / 100)
@@ -2313,15 +2356,16 @@ def save_negotiation(
     as_of = as_of or date.today()
     if not 0 <= discount_percent <= 100 or installments < 1 or installments > 60:
         raise ValueError("Desconto deve estar entre 0% e 100%; parcelas entre 1 e 60.")
+    rates = charge_rates(db_path)
     with connect(db_path) as db:
         invoice = db.execute("SELECT * FROM invoices WHERE invoice_number=?", (invoice_number,)).fetchone()
         if not invoice or invoice["status"] != "Aberto":
             raise ValueError("A duplicata precisa estar em aberto para negociação.")
-        result = calculate_negotiation(invoice["amount"], date.fromisoformat(invoice["due_date"]), as_of, discount_percent)
+        result = calculate_negotiation(invoice["amount"], date.fromisoformat(invoice["due_date"]), as_of, discount_percent, **rates)
         cur = db.execute(
-            "INSERT INTO negotiations(invoice_number, client, created_at, principal, days_overdue, fine, interest, discount, total, installments, notes, agreement_status) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Ativo')",
-            (invoice_number, invoice["customer"], datetime.now().isoformat(timespec="seconds"), result["principal"], result["days_overdue"], result["fine"], result["interest"], result["discount"], result["total"], installments, notes),
+            "INSERT INTO negotiations(invoice_number, client, created_at, principal, days_overdue, fine, interest, discount, total, installments, notes, fine_percent, interest_percent, agreement_status) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Ativo')",
+            (invoice_number, invoice["customer"], datetime.now().isoformat(timespec="seconds"), result["principal"], result["days_overdue"], result["fine"], result["interest"], result["discount"], result["total"], installments, notes, rates["fine_percent"], rates["interest_percent"]),
         )
         negotiation_id = cur.lastrowid
         db.execute(
@@ -2366,7 +2410,7 @@ def save_client_negotiation(
         raise ValueError(f"O cliente precisa ter pelo menos um boleto com mais de {threshold_days} dias de atraso.")
     if invoices["status"].ne("Aberto").any():
         raise ValueError("Todos os boletos em aberto do cliente precisam estar disponíveis para negociação.")
-    calculation = calculate_client_negotiation(invoices, as_of, discount_percent)
+    calculation = calculate_client_negotiation(invoices, as_of, discount_percent, **charge_rates(db_path))
     entry_amount = _money_round(float(entry_amount))
     if entry_amount < 0 or entry_amount > calculation["total"]:
         raise ValueError("A entrada deve estar entre R$ 0,00 e o total negociado.")
@@ -2400,9 +2444,9 @@ def save_client_negotiation(
         if len(rows_now) != len(invoice_numbers) or any(row["status"] != "Aberto" for row in rows_now):
             raise ValueError("A lista de boletos do cliente mudou. Atualize a tela e tente novamente.")
         cur = db.execute(
-            "INSERT INTO negotiations(invoice_number, client, created_at, principal, days_overdue, fine, interest, discount, total, installments, entry_amount, entry_due_date, contact_name, contact_phone, contact_email, notes, agreement_status) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Ativo')",
-            (invoice_numbers[0], customer, now, calculation["principal"], calculation["max_days_overdue"], calculation["fine"], calculation["interest"], calculation["discount"], calculation["total"], len(installment_due_dates), entry_amount, entry_due_date.isoformat() if entry_due_date else None, contact_name.strip(), contact_phone.strip(), contact_email.strip(), notes),
+            "INSERT INTO negotiations(invoice_number, client, created_at, principal, days_overdue, fine, interest, discount, total, installments, entry_amount, entry_due_date, contact_name, contact_phone, contact_email, notes, fine_percent, interest_percent, agreement_status) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Ativo')",
+            (invoice_numbers[0], customer, now, calculation["principal"], calculation["max_days_overdue"], calculation["fine"], calculation["interest"], calculation["discount"], calculation["total"], len(installment_due_dates), entry_amount, entry_due_date.isoformat() if entry_due_date else None, contact_name.strip(), contact_phone.strip(), contact_email.strip(), notes, calculation["fine_percent"], calculation["interest_percent"]),
         )
         negotiation_id = int(cur.lastrowid)
         for item in calculation["invoice_details"]:
@@ -2636,8 +2680,8 @@ def generate_agreement_pdf(negotiation_id: int, db_path: Path | str = DB_PATH) -
     story.append(para("MEMÓRIA DE CÁLCULO", section_style))
     summary_rows = [
         [para("Principal negociado", body_style), para(money(agreement["principal"]), body_style)],
-        [para("Multa (1% por boleto vencido)", body_style), para(money(agreement["fine"]), body_style)],
-        [para("Juros simples (0,27% ao dia por boleto)", body_style), para(money(agreement["interest"]), body_style)],
+        [para(f"Multa ({percent_label(agreement['fine_percent'])} por boleto vencido)", body_style), para(money(agreement["fine"]), body_style)],
+        [para(f"Juros simples ({percent_label(agreement['interest_percent'])} ao dia por boleto)", body_style), para(money(agreement["interest"]), body_style)],
         [para("Subtotal atualizado", body_style), para(money(updated_total), body_style)],
         [para(f"Desconto de {discount_percent:.2f}% sobre multa e juros", body_style), para(f"- {money(agreement['discount'])}", body_style)],
         [para("TOTAL DO ACORDO", body_style), para(money(agreement["total"]), body_style)],
@@ -2794,8 +2838,8 @@ def generate_payment_proposal_pdf(
     balance = round(float(calculation["total"]) - float(entry_amount), 2)
     story.append(para("RESUMO DA PROPOSTA", section_style))
     summary = [[para(label), para(value)] for label, value in [
-        ("Principal", money(calculation["principal"])), ("Multa (1%)", money(calculation["fine"])),
-        ("Juros simples (0,27% ao dia)", money(calculation["interest"])),
+        ("Principal", money(calculation["principal"])), (f"Multa ({percent_label(calculation['fine_percent'])})", money(calculation["fine"])),
+        (f"Juros simples ({percent_label(calculation['interest_percent'])} ao dia)", money(calculation["interest"])),
         ("Desconto sobre multa e juros", f"{discount_percent:.2f}% · - {money(calculation['discount'])}"),
         ("Total proposto", money(calculation["total"])), ("Entrada", money(entry_amount)),
         ("Saldo parcelado", money(balance)),
