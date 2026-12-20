@@ -7,6 +7,7 @@ import subprocess
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -59,6 +60,64 @@ st.markdown(
     f"<style>:root {{ --primary-color: {brand_color}; }} html {{ font-size:{font_size}; }} {theme_rules.get(ui_theme, '')} {primary_button_style} {field_style}</style>",
     unsafe_allow_html=True,
 )
+
+
+def notify(message: str) -> None:
+    """Guarda a mensagem para mostrar no topo depois de recarregar a tela."""
+    st.session_state["status_message"] = message
+
+
+MONEY_COLUMNS = {"Principal", "Multa", "Juros", "Desconto", "Total acordado", "Entrada"}
+DATE_PREFIXES = ("Vencimento", "Data d", "Suspensa até", "Importado em", "Primeira identificação", "Última identificação")
+
+
+def date_label(value: object) -> str:
+    try:
+        return date.fromisoformat(str(value)[:10]).strftime("%d/%m/%Y")
+    except ValueError:
+        return str(value)
+
+
+def show_table(frame: pd.DataFrame, **options: object) -> None:
+    """Mostra a tabela com valores (R$ 1.234,56) e datas (31/12/2026) no formato brasileiro."""
+    formats = {}
+    for column in map(str, frame.columns):
+        if column in MONEY_COLUMNS or column.startswith(("Valor", "Saldo")) or "(R$)" in column:
+            formats[column] = core.currency_label
+        elif column.startswith(DATE_PREFIXES):
+            formats[column] = date_label
+    st.dataframe(frame.reset_index(drop=True).style.format(formats, na_rep="") if formats else frame, **options)
+
+
+def money_axis() -> alt.Axis:
+    """Eixo com ponto nos milhares (10.000)."""
+    return alt.Axis(title=None, labelExpr="replace(format(datum.value, ',.0f'), /,/g, '.')")
+
+
+def show_bars(frame: pd.DataFrame, label: str, value: str, height: int = 320) -> None:
+    """Barras na mesma ordem das linhas da tabela."""
+    data = pd.DataFrame({"rotulo": frame[label].astype(str), "valor": frame[value].astype(float)})
+    data["texto"] = data["valor"].map(core.currency_label)
+    chart = alt.Chart(data).mark_bar(color=brand_color).encode(
+        x=alt.X("rotulo:N", sort=None, title=None, axis=alt.Axis(labelAngle=-40, labelLimit=170)),
+        y=alt.Y("valor:Q", axis=money_axis()),
+        tooltip=[alt.Tooltip("rotulo:N", title=label), alt.Tooltip("texto:N", title=value)],
+    ).properties(height=height)
+    st.altair_chart(chart, use_container_width=True)
+
+
+def show_lines(frame: pd.DataFrame, height: int = 320) -> None:
+    """Uma linha para cada coluna, com o índice no eixo horizontal."""
+    data = frame.rename_axis("periodo").reset_index().melt("periodo", var_name="serie", value_name="valor")
+    data["periodo"] = data["periodo"].astype(str)
+    data["texto"] = data["valor"].map(core.currency_label)
+    chart = alt.Chart(data).mark_line(point=True).encode(
+        x=alt.X("periodo:N", sort=None, title=None),
+        y=alt.Y("valor:Q", axis=money_axis()),
+        color=alt.Color("serie:N", title=None, legend=alt.Legend(orient="bottom")),
+        tooltip=[alt.Tooltip("periodo:N", title="Período"), alt.Tooltip("serie:N", title="Tipo"), alt.Tooltip("texto:N", title="Valor")],
+    ).properties(height=height)
+    st.altair_chart(chart, use_container_width=True)
 
 
 def render_document_email_controls(
@@ -292,9 +351,9 @@ else:
     st.title(company_name)
     st.caption("Importe relatórios do ERP, acompanhe os atrasos e registre contatos e negociações.")
 
-mail_status_message = st.session_state.pop("mail_status_message", None)
-if mail_status_message:
-    st.success(mail_status_message)
+status_message = st.session_state.pop("status_message", None)
+if status_message:
+    st.success(status_message)
 
 tab_dashboard, tab_indicators, tab_reports, tab_import, tab_emails, tab_consolidated, tab_negotiation, tab_tracking, tab_history, tab_templates = st.tabs(
     ["Painel", "Indicadores", "Relatórios", "Importar relatório ERP", "Cobranças por e-mail", "E-mail consolidado", "Negociação", "Acordos e parcelas", "Histórico e backup", "Modelos e etapas"]
@@ -365,7 +424,7 @@ with tab_dashboard:
                 "customer": "Cliente", "invoice_number": "Duplicata", "due_date": "Vencimento",
                 "amount": "Valor", "dias_atraso": "Dias de atraso", "email_count": "E-mails enviados",
             })
-            st.dataframe(email_due_view[["Cliente", "Duplicata", "Vencimento", "Valor", "Dias de atraso", "E-mails enviados"]], use_container_width=True, hide_index=True)
+            show_table(email_due_view[["Cliente", "Duplicata", "Vencimento", "Valor", "Dias de atraso", "E-mails enviados"]], use_container_width=True, hide_index=True)
         st.markdown("**Clientes elegíveis para negociação**")
         if negotiation_summary.empty:
             st.caption(f"Nenhum cliente tem boleto com mais de {negotiation_threshold} dias de atraso.")
@@ -374,7 +433,7 @@ with tab_dashboard:
                 "customer": "Cliente", "Boletos_vencidos": "Boletos vencidos",
                 "Maior_atraso": "Maior atraso (dias)", "Valor_total": "Valor total",
             })
-            st.dataframe(negotiation_view, use_container_width=True, hide_index=True)
+            show_table(negotiation_view, use_container_width=True, hide_index=True)
     with task_cols[1]:
         st.markdown("**E-mails registrados hoje**")
         if sent_today.empty:
@@ -383,7 +442,7 @@ with tab_dashboard:
             sent_view = sent_today.rename(columns={
                 "customer": "Cliente", "invoice_number": "Duplicata", "email_count": "E-mails enviados",
             })
-            st.dataframe(sent_view[["Cliente", "Duplicata", "E-mails enviados"]], use_container_width=True, hide_index=True)
+            show_table(sent_view[["Cliente", "Duplicata", "E-mails enviados"]], use_container_width=True, hide_index=True)
         st.markdown("**Boletos com alerta de negativação**")
         if negativity_alerts.empty:
             st.caption("Nenhum boleto atingiu cinco dias de atraso.")
@@ -392,7 +451,7 @@ with tab_dashboard:
                 "customer": "Cliente", "invoice_number": "Duplicata", "dias_atraso": "Dias de atraso",
                 "due_date": "Vencimento", "amount": "Valor",
             })
-            st.dataframe(alerts_view[["Cliente", "Duplicata", "Vencimento", "Valor", "Dias de atraso"]], use_container_width=True, hide_index=True)
+            show_table(alerts_view[["Cliente", "Duplicata", "Vencimento", "Valor", "Dias de atraso"]], use_container_width=True, hide_index=True)
         st.markdown("**Cobranças prorrogadas**")
         if deferred_active.empty:
             st.caption("Nenhuma cobrança está prorrogada neste momento.")
@@ -401,14 +460,14 @@ with tab_dashboard:
                 "customer": "Cliente", "source_invoice_number": "Duplicata", "due_date": "Vencimento original",
                 "amount": "Valor", "collection_deferred_until": "Suspensa até (inclusive)",
             })
-            st.dataframe(
+            show_table(
                 deferred_view[["Cliente", "Duplicata", "Vencimento original", "Valor", "Suspensa até (inclusive)"]],
                 use_container_width=True, hide_index=True,
             )
     st.divider()
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Duplicatas em aberto", len(open_frame))
-    c2.metric("Valor em aberto", f"R$ {open_frame['amount'].sum():,.2f}" if not open_frame.empty else "R$ 0,00")
+    c2.metric("Valor em aberto", core.currency_label(open_frame["amount"].sum()) if not open_frame.empty else "R$ 0,00")
     c3.metric("Com alerta de negativação", int((open_frame["dias_atraso"] >= 5).sum()) if not open_frame.empty else 0)
     c4.metric("Em acordo", int(active_agreements["customer_name"].nunique()) if not active_agreements.empty else 0)
     if frame.empty:
@@ -416,7 +475,7 @@ with tab_dashboard:
     else:
         visible = frame.rename(columns={"invoice_number": "Duplicata", "customer": "Cliente", "customer_code": "Código da empresa", "emp_code": "EMP", "amount": "Valor", "due_date": "Vencimento", "status": "Situação", "dias_atraso": "Dias de atraso", "email_count": "E-mails enviados", "email": "E-mail", "negativacao": "Alerta"})
         visible["Duplicata"] = frame["source_invoice_number"].fillna(frame["invoice_number"])
-        st.dataframe(visible[["Cliente", "Código da empresa", "EMP", "Duplicata", "Valor", "Vencimento", "Situação", "Dias de atraso", "E-mails enviados", "E-mail", "Alerta"]], use_container_width=True, hide_index=True)
+        show_table(visible[["Cliente", "Código da empresa", "EMP", "Duplicata", "Valor", "Vencimento", "Situação", "Dias de atraso", "E-mails enviados", "E-mail", "Alerta"]], use_container_width=True, hide_index=True)
 
 
 with tab_indicators:
@@ -426,16 +485,13 @@ with tab_indicators:
     st.caption(f"Período aplicado: {indicator_filter_label}")
     indicators = core.financial_indicators(period=indicator_period, year=indicator_year, month=indicator_month)
 
-    def currency(value: float) -> str:
-        return f"R$ {value:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-
     metric_cols = [*st.columns(3), *st.columns(3)]
-    metric_cols[0].metric("Boletos vencidos em aberto", currency(indicators["overdue_open"]))
-    metric_cols[1].metric("Boletos vencidos pagos", currency(indicators["overdue_paid"]))
-    metric_cols[2].metric("Valor total negociado", currency(indicators["agreement_total"]))
-    metric_cols[3].metric("Parcelas de acordo pagas", currency(indicators["agreement_paid"]))
-    metric_cols[4].metric("Parcelas de acordo vencidas", currency(indicators["agreement_overdue"]))
-    metric_cols[5].metric("Saldo de acordos quebrados", currency(indicators["broken_balance"]))
+    metric_cols[0].metric("Boletos vencidos em aberto", core.currency_label(indicators["overdue_open"]))
+    metric_cols[1].metric("Boletos vencidos pagos", core.currency_label(indicators["overdue_paid"]))
+    metric_cols[2].metric("Valor total negociado", core.currency_label(indicators["agreement_total"]))
+    metric_cols[3].metric("Parcelas de acordo pagas", core.currency_label(indicators["agreement_paid"]))
+    metric_cols[4].metric("Parcelas de acordo vencidas", core.currency_label(indicators["agreement_overdue"]))
+    metric_cols[5].metric("Saldo de acordos quebrados", core.currency_label(indicators["broken_balance"]))
     st.caption("A filtragem usa a data de vencimento para boletos em aberto e parcelas vencidas, a data da baixa para pagamentos, a data de criação para acordos e a data da quebra para o saldo de acordos quebrados.")
 
     st.divider()
@@ -444,21 +500,21 @@ with tab_indicators:
     left, right = st.columns(2)
     with left:
         st.markdown("**Atraso por faixa**")
-        st.bar_chart(aging[["Valor (R$)"]], height=320)
-        st.dataframe(aging.reset_index(), use_container_width=True, hide_index=True, column_config={"Valor (R$)": st.column_config.NumberColumn(format="R$ %.2f")})
+        show_bars(aging.reset_index(), "Faixa de atraso", "Valor (R$)")
+        show_table(aging.reset_index(), use_container_width=True, hide_index=True)
     with right:
         st.markdown("**Clientes com maior valor vencido**")
         if top_customers.empty:
             st.info("Não há boletos vencidos em aberto.")
         else:
-            st.bar_chart(top_customers.set_index("Cliente")[["Valor vencido (R$)"]], height=320)
-            st.dataframe(top_customers, use_container_width=True, hide_index=True, column_config={"Valor vencido (R$)": st.column_config.NumberColumn(format="R$ %.2f")})
+            show_bars(top_customers, "Cliente", "Valor vencido (R$)")
+            show_table(top_customers, use_container_width=True, hide_index=True)
 
     st.divider()
     recovery_heading = "Recuperação mensal - todos os dados" if indicator_period == "Todos" else "Recuperação diária - mês selecionado" if indicator_period == "Mensal" else "Recuperação mensal - ano selecionado"
     st.markdown(f"**{recovery_heading}**")
     recovery = core.recovery_by_period(indicator_period, indicator_year, indicator_month)
-    st.line_chart(recovery, height=320)
+    show_lines(recovery)
     st.caption("Boletos pagos são contabilizados na data da baixa: quando desapareceram do relatório completo conciliado ou quando a baixa manual foi registrada. Parcelas de acordo usam a data em que foram marcadas como pagas.")
 
     st.divider()
@@ -469,18 +525,12 @@ with tab_indicators:
     else:
         status_left, status_right = st.columns(2)
         with status_left:
-            st.bar_chart(agreement_summary.set_index("Situação")[["Valor negociado (R$)"]], height=300)
+            show_bars(agreement_summary, "Situação", "Valor negociado (R$)", height=300)
         with status_right:
-            st.dataframe(
+            show_table(
                 agreement_summary,
                 use_container_width=True,
                 hide_index=True,
-                column_config={
-                    "Valor negociado (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
-                    "Parcelas pagas (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
-                    "Parcelas vencidas (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
-                    "Saldo remanescente (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
-                },
             )
 
 
@@ -513,19 +563,8 @@ with tab_reports:
         "Títulos à vista (não importados)": "Valor",
         }.get(report_type)
         if total_column and total_column in report_data:
-            total_col.metric("Total do relatório", currency(report_data[total_column].sum()))
-        report_display = report_data.copy()
-        report_column_config = {}
-        currency_columns = {"Valor", "Principal", "Multa", "Juros", "Desconto", "Total acordado", "Entrada", "Valor da parcela", "Valor vencido (R$)", "Valor pago", "Saldo remanescente"}
-        for column in report_display.columns:
-            if column in currency_columns:
-                report_column_config[column] = st.column_config.NumberColumn(column, format="R$ %.2f")
-            if "Data" in column or "Vencimento" in column:
-                parsed_dates = pd.to_datetime(report_display[column], errors="coerce")
-                if parsed_dates.notna().any():
-                    report_display[column] = parsed_dates.dt.date
-                    report_column_config[column] = st.column_config.DateColumn(column, format="DD/MM/YYYY")
-        st.dataframe(report_display, use_container_width=True, hide_index=True, column_config=report_column_config)
+            total_col.metric("Total do relatório", core.currency_label(report_data[total_column].sum()))
+        show_table(report_data, use_container_width=True, hide_index=True)
         report_period_description = f"Período: {report_period_label} | Cliente: {report_customer}"
         pdf_bytes = core.report_pdf_bytes(report_type, report_data, report_period_description)
         safe_name = re.sub(r"[^a-zA-Z0-9_-]+", "_", report_type.lower()).strip("_")
@@ -563,7 +602,7 @@ with tab_import:
             try:
                 prepared = core.read_erp_report(erp_upload)
                 st.success(f"Extração concluída: {len(prepared)} títulos encontrados.")
-                st.dataframe(prepared.head(20), use_container_width=True, hide_index=True, column_config={"Data de cadastro": st.column_config.DateColumn(format="DD/MM/YYYY"), "Vencimento": st.column_config.DateColumn(format="DD/MM/YYYY"), "Valor da duplicata": st.column_config.NumberColumn(format="R$ %.2f")})
+                show_table(prepared.head(20), use_container_width=True, hide_index=True)
                 st.caption("A planilha terá uma linha por título e incluirá Cliente, Código da empresa, EMP, Duplicata, Data de cadastro, Vencimento e Valor da duplicata. Esta etapa não grava nem altera dados no sistema.")
                 prepared_bytes = core.erp_report_xlsx_bytes(prepared)
                 st.download_button("Baixar planilha estruturada (.xlsx)", data=prepared_bytes, file_name=f"titulos_estruturados_{date.today().isoformat()}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", type="primary", key="download_prepared_erp")
@@ -580,7 +619,7 @@ with tab_import:
                 importable, cash_titles = core.split_cash_titles(raw)
                 if not cash_titles.empty:
                     st.warning(f"{len(cash_titles)} título(s) com data de cadastro igual ao vencimento foram identificados como pagamentos à vista. Eles não serão importados para a carteira de cobrança.")
-                    st.dataframe(cash_titles, use_container_width=True, hide_index=True, column_config={"Data de cadastro": st.column_config.DateColumn(format="DD/MM/YYYY"), "Vencimento": st.column_config.DateColumn(format="DD/MM/YYYY"), "Valor da duplicata": st.column_config.NumberColumn(format="R$ %.2f")})
+                    show_table(cash_titles, use_container_width=True, hide_index=True)
                 mapping = {
                     "customer": "Cliente",
                     "customer_code": "Código da empresa",
@@ -590,7 +629,7 @@ with tab_import:
                     "amount": "Valor da duplicata",
                 }
                 st.write("Prévia dos títulos extraídos")
-                st.dataframe(importable.head(10), use_container_width=True, hide_index=True, column_config={"Data de cadastro": st.column_config.DateColumn(format="DD/MM/YYYY"), "Vencimento": st.column_config.DateColumn(format="DD/MM/YYYY"), "Valor da duplicata": st.column_config.NumberColumn(format="R$ %.2f")})
+                show_table(importable.head(10), use_container_width=True, hide_index=True)
                 st.info("Campos lidos: código da empresa e nome do cliente, EMP, duplicata, DT.CAD., DT.VENC. e VR.DUPLIC. O valor usado é o original da duplicata, sem acréscimos.")
                 import_mode = st.radio(
                     "Operação",
@@ -615,15 +654,15 @@ with tab_import:
                 preview_metrics[2].metric("Novos", len(reconciliation["added"]))
                 preview_metrics[3].metric("Atualizados", len(reconciliation["updated"]))
                 preview_metrics[4].metric("Reabertos", len(reconciliation["reopened"]))
-                preview_metrics[5].metric("Ausentes a baixar", f"{len(reconciliation['paid'])} · R$ {paid_value:,.2f}" if reconcile else "Não aplicável")
+                preview_metrics[5].metric("Ausentes a baixar", f"{len(reconciliation['paid'])} · {core.currency_label(paid_value)}" if reconcile else "Não aplicável")
 
                 if reconciliation["awaiting_erp"]:
                     st.warning("**Acordo quitado: falta dar baixa no ERP.** Estes boletos ainda aparecem no relatório, mas já foram pagos por acordo e não voltarão para a cobrança.")
-                    st.dataframe(pd.DataFrame(reconciliation["awaiting_erp"]), use_container_width=True, hide_index=True, column_config={"Valor": st.column_config.NumberColumn(format="R$ %.2f")})
+                    show_table(pd.DataFrame(reconciliation["awaiting_erp"]), use_container_width=True, hide_index=True)
 
                 if reconcile and reconciliation["paid"]:
                     st.markdown("**Títulos ausentes que serão marcados como pagos**")
-                    st.dataframe(pd.DataFrame(reconciliation["paid"]), use_container_width=True, hide_index=True, column_config={"Valor": st.column_config.NumberColumn(format="R$ %.2f")})
+                    show_table(pd.DataFrame(reconciliation["paid"]), use_container_width=True, hide_index=True)
                 elif reconcile:
                     st.info("Nenhum título aberto ficará ausente nesta conciliação.")
 
@@ -631,7 +670,7 @@ with tab_import:
                     for category, title in (("added", "Novos títulos"), ("updated", "Dados atualizados"), ("reopened", "Títulos reabertos")):
                         st.markdown(f"**{title} ({len(reconciliation[category])})**")
                         if reconciliation[category]:
-                            st.dataframe(pd.DataFrame(reconciliation[category]), use_container_width=True, hide_index=True, column_config={"Valor": st.column_config.NumberColumn(format="R$ %.2f")})
+                            show_table(pd.DataFrame(reconciliation[category]), use_container_width=True, hide_index=True)
                         else:
                             st.caption("Nenhum.")
 
@@ -642,15 +681,12 @@ with tab_import:
                     result = core.import_statement(importable, mapping, upload.name, file_hash=file_hash, reconcile_missing=False)
                     if reconcile:
                         reconciled = core.reconcile_statement(importable, mapping, upload.name)
-                        st.success(f"Conciliação diária concluída: {reconciled['checked']} títulos conferidos; {result['added']} novos; {reconciled['paid']} ausentes marcados como pagos; {cash_result['excluded']} título(s) à vista separados.")
-                        core.export_backup()
-                    elif result["duplicate"]:
-                        st.warning("Este arquivo já foi importado hoje; nenhuma alteração foi feita.")
+                        message = f"Conciliação diária concluída: {reconciled['checked']} títulos conferidos; {result['added']} novos; {reconciled['paid']} ausentes marcados como pagos; {cash_result['excluded']} título(s) à vista separados."
                     else:
-                        st.success(f"Importação concluída sem dar baixa: {result['added']} novos, {result['updated']} atualizados, {result['reopened']} reabertos e {cash_result['excluded']} título(s) à vista separados.")
-                        core.export_backup()
+                        message = f"Importação concluída sem dar baixa: {result['added']} novos, {result['updated']} atualizados, {result['reopened']} reabertos e {cash_result['excluded']} título(s) à vista separados."
                     path = core.export_backup()
-                    st.caption(f"Backup atualizado: {path}")
+                    notify(f"{message} Backup atualizado: {path}")
+                    st.rerun()
             except Exception as error:
                 st.error(f"Não foi possível ler o relatório do ERP: {error}")
 
@@ -673,7 +709,7 @@ with tab_import:
                     if manual_email.strip():
                         core.update_customer_email(manual_customer.strip(), manual_email)
                     core.export_backup()
-                    st.success("Boleto cadastrado e incluído na carteira. Ele aparecerá na lista de e-mails quando estiver vencido.")
+                    notify("Boleto cadastrado e incluído na carteira. Ele aparecerá na lista de e-mails quando estiver vencido.")
                     st.rerun()
                 except (ValueError, TypeError) as error:
                     st.error(str(error))
@@ -695,7 +731,7 @@ with tab_import:
                     if st.button("Cadastrar boletos do arquivo", type="primary", key="add_manual_file"):
                         result = core.add_manual_invoices(manual_frame, manual_map, manual_upload.name)
                         core.export_backup()
-                        st.success(f"Cadastro concluído: {result['added']} novos, {result['reopened']} reabertos, {result['unchanged']} já existentes.")
+                        notify(f"Cadastro concluído: {result['added']} novos, {result['reopened']} reabertos, {result['unchanged']} já existentes.")
                         st.rerun()
                 except (ValueError, TypeError) as error:
                     st.error(f"Não foi possível cadastrar o arquivo avulso: {error}")
@@ -708,7 +744,7 @@ with tab_import:
             st.caption("Não há boletos em aberto para baixa manual.")
         else:
             manual_pay_labels = {
-                f"{row.source_invoice_number} · EMP {row.emp_code or '—'} · {row.customer_code or '—'} {row.customer} · venc. {date.fromisoformat(row.due_date).strftime('%d/%m/%Y')} · R$ {row.amount:,.2f}": row.invoice_number
+                f"{row.source_invoice_number} · EMP {row.emp_code or '—'} · {row.customer_code or '—'} {row.customer} · venc. {date.fromisoformat(row.due_date).strftime('%d/%m/%Y')} · {core.currency_label(row.amount)}": row.invoice_number
                 for row in current_open.itertuples()
             }
             pay_label = st.selectbox("Boleto pago", list(manual_pay_labels), key="manual_paid_invoice")
@@ -717,7 +753,7 @@ with tab_import:
                 try:
                     core.mark_invoice_paid_manually(manual_pay_labels[pay_label], pay_reason)
                     core.export_backup()
-                    st.success("Boleto marcado como pago e registrado no histórico.")
+                    notify("Boleto marcado como pago e registrado no histórico.")
                     st.rerun()
                 except ValueError as error:
                     st.error(str(error))
@@ -764,8 +800,9 @@ with tab_emails:
             if st.button("Salvar e-mail do cliente"):
                 try:
                     core.update_customer_email(selected["customer"], email)
-                    st.success("E-mail atualizado.")
+                    notify("E-mail atualizado.")
                     core.export_backup()
+                    st.rerun()
                 except ValueError as error:
                     st.error(str(error))
             with st.expander("Prorrogar cobrança temporariamente"):
@@ -779,7 +816,7 @@ with tab_emails:
                     try:
                         core.defer_collection(invoice_number, deferred_until)
                         core.export_backup()
-                        st.success(f"Cobrança suspensa até {deferred_until.strftime('%d/%m/%Y')}. O vencimento original não foi alterado.")
+                        notify(f"Cobrança suspensa até {deferred_until.strftime('%d/%m/%Y')}. O vencimento original não foi alterado.")
                         st.rerun()
                     except ValueError as error:
                         st.error(str(error))
@@ -827,7 +864,7 @@ with tab_emails:
                             stage,
                             template_id=selected_template_id,
                         )
-                        st.success("Contato registrado no histórico.")
+                        notify("Contato registrado no histórico.")
                         core.export_backup()
                         st.rerun()
                 except ValueError as error:
@@ -844,7 +881,7 @@ with tab_emails:
                 "amount": "Valor", "dias_atraso": "Dias de atraso", "email_count": "E-mails enviados",
             })
             sent_today_view["Duplicata"] = sent_today["source_invoice_number"].fillna(sent_today["invoice_number"])
-            st.dataframe(
+            show_table(
                 sent_today_view[["Cliente", "Código da empresa", "EMP", "Duplicata", "Vencimento", "Valor", "Dias de atraso", "E-mails enviados"]],
                 use_container_width=True,
                 hide_index=True,
@@ -867,7 +904,7 @@ with tab_emails:
                 try:
                     core.mark_contact_unsent(failed_invoice, failure_reason)
                     core.export_backup()
-                    st.session_state["mail_status_message"] = "Envio marcado como não realizado; a duplicata voltou à fila conforme a cadência configurada."
+                    notify("Envio marcado como não realizado; a duplicata voltou à fila conforme a cadência configurada.")
                     st.rerun()
                 except ValueError as error:
                     st.error(str(error))
@@ -892,12 +929,12 @@ with tab_consolidated:
         else:
             selected_customer = st.selectbox("Cliente", eligible_customers, key="consolidated_customer")
             customer_open = open_frame[open_frame["customer"] == selected_customer].copy()
-            st.caption(f"{len(customer_open)} duplicatas em aberto · total de R$ {customer_open['amount'].sum():,.2f}".replace(",", "X").replace(".", ",").replace("X", "."))
+            st.caption(f"{len(customer_open)} duplicatas em aberto · total de {core.currency_label(customer_open['amount'].sum())}")
             table = customer_open.rename(columns={
                 "source_invoice_number": "Duplicata", "customer_code": "Código da empresa", "emp_code": "EMP",
                 "due_date": "Vencimento", "amount": "Valor", "dias_atraso": "Dias de atraso",
             })
-            st.dataframe(
+            show_table(
                 table[["Duplicata", "Código da empresa", "EMP", "Vencimento", "Valor", "Dias de atraso"]],
                 use_container_width=True, hide_index=True,
             )
@@ -910,7 +947,8 @@ with tab_consolidated:
                 try:
                     core.update_customer_email(selected_customer, recipients)
                     core.export_backup()
-                    st.success("E-mail(s) atualizado(s).")
+                    notify("E-mail(s) atualizado(s).")
+                    st.rerun()
                 except ValueError as error:
                     st.error(str(error))
             try:
@@ -949,7 +987,7 @@ with tab_consolidated:
                         core.update_customer_email(selected_customer, recipients)
                         count = core.record_consolidated_contact(selected_customer)
                         core.export_backup()
-                        st.success(f"E-mail registrado em {count} duplicatas; a contagem de e-mails foi atualizada.")
+                        notify(f"E-mail registrado em {count} duplicatas; a contagem de e-mails foi atualizada.")
                         st.rerun()
                     except ValueError as error:
                         st.error(str(error))
@@ -974,7 +1012,7 @@ with tab_negotiation:
             "invoice_number": "Duplicata", "due_date": "Vencimento", "amount": "Valor original", "dias_atraso": "Dias de atraso",
         })
         st.markdown("**Todos os boletos vencidos em aberto deste cliente**")
-        st.dataframe(invoice_view[["Duplicata", "Vencimento", "Valor original", "Dias de atraso"]], use_container_width=True, hide_index=True)
+        show_table(invoice_view[["Duplicata", "Vencimento", "Valor original", "Dias de atraso"]], use_container_width=True, hide_index=True)
         summary_placeholder = st.empty()
         col1, col2 = st.columns(2)
         discount = col1.number_input("Desconto sobre multa e juros (%)", min_value=0.0, max_value=100.0, value=0.0, step=0.5, key="client_negotiation_discount")
@@ -1000,12 +1038,12 @@ with tab_negotiation:
         with summary_placeholder.container():
             st.markdown("**Resumo atualizado da dívida**")
             summary_cols = st.columns(6)
-            summary_cols[0].metric("Principal", f"R$ {result['principal']:,.2f}")
-            summary_cols[1].metric(f"Multa ({core.percent_label(result['fine_percent'])})", f"R$ {result['fine']:,.2f}")
-            summary_cols[2].metric(f"Juros ({core.percent_label(result['interest_percent'])} ao dia)", f"R$ {result['interest']:,.2f}")
-            summary_cols[3].metric("Desconto", f"R$ {result['discount']:,.2f}")
-            summary_cols[4].metric("Total negociado", f"R$ {result['total']:,.2f}")
-            summary_cols[5].metric("Saldo após entrada", f"R$ {installment_balance:,.2f}")
+            summary_cols[0].metric("Principal", core.currency_label(result['principal']))
+            summary_cols[1].metric(f"Multa ({core.percent_label(result['fine_percent'])})", core.currency_label(result['fine']))
+            summary_cols[2].metric(f"Juros ({core.percent_label(result['interest_percent'])} ao dia)", core.currency_label(result['interest']))
+            summary_cols[3].metric("Desconto", core.currency_label(result['discount']))
+            summary_cols[4].metric("Total negociado", core.currency_label(result['total']))
+            summary_cols[5].metric("Saldo após entrada", core.currency_label(installment_balance))
             st.caption("Cada boleto é atualizado conforme seus dias de atraso. A multa e os juros são calculados por boleto; o desconto incide somente sobre a soma da multa e dos juros. O principal não recebe desconto. Boleto que vence no sábado ou domingo não tem encargos até a segunda-feira.")
         if entry_amount > result["total"]:
             st.error("A entrada não pode ser maior que o total negociado.")
@@ -1053,19 +1091,18 @@ with tab_negotiation:
                 mime="application/pdf", key=f"download_payment_proposal_{customer}",
             )
             st.caption("A proposta não altera os boletos. O acordo só será criado após a aceitação e o registro definitivo.")
-            money_text = lambda amount: "R$ " + f"{float(amount):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
             schedule_parts = []
             if entry_amount > 0 and entry_due_date:
-                schedule_parts.append(f"Entrada {money_text(entry_amount)} em {entry_due_date:%d/%m/%Y}")
+                schedule_parts.append(f"Entrada {core.currency_label(entry_amount)} em {entry_due_date:%d/%m/%Y}")
             if number:
                 cents = round(installment_balance * 100)
                 base, remainder = divmod(cents, number)
                 for idx, due_date in enumerate(due_dates, start=1):
-                    schedule_parts.append(f"Parcela {idx}: {money_text((base + (idx <= remainder)) / 100)} em {due_date:%d/%m/%Y}")
+                    schedule_parts.append(f"Parcela {idx}: {core.currency_label((base + (idx <= remainder)) / 100)} em {due_date:%d/%m/%Y}")
             source_numbers = customer_invoices.get("source_invoice_number", customer_invoices["invoice_number"])
             proposal_context = {
-                "valor": money_text(result["total"]),
-                "entrada": money_text(entry_amount) + (f" com vencimento em {entry_due_date:%d/%m/%Y}" if entry_due_date else " (sem entrada)"),
+                "valor": core.currency_label(result["total"]),
+                "entrada": core.currency_label(entry_amount) + (f" com vencimento em {entry_due_date:%d/%m/%Y}" if entry_due_date else " (sem entrada)"),
                 "parcelas": "; ".join(schedule_parts) if schedule_parts else "Pagamento integral na entrada",
                 "duplicatas": ", ".join(map(str, source_numbers.tolist())),
             }
@@ -1115,13 +1152,13 @@ with tab_tracking:
         st.info("Os acordos registrados aparecerão aqui para acompanhamento das parcelas.")
     else:
         agreement_labels = {
-            f"Acordo #{row.id} · {row.customer_name} · {row.agreement_status} · R$ {row.total:,.2f}": int(row.id)
+            f"Acordo #{row.id} · {row.customer_name} · {row.agreement_status} · {core.currency_label(row.total)}": int(row.id)
             for row in agreements.itertuples()
         }
         selected_agreement = st.selectbox("Acordo", list(agreement_labels), key="tracking_agreement_select")
         agreement_id = agreement_labels[selected_agreement]
         agreement = agreements[agreements["id"] == agreement_id].iloc[0]
-        st.caption(f"Cliente: {agreement['customer_name']} · Situação: {agreement['agreement_status']} · Total acordado: R$ {agreement['total']:,.2f}")
+        st.caption(f"Cliente: {agreement['customer_name']} · Situação: {agreement['agreement_status']} · Total acordado: {core.currency_label(agreement['total'])}")
         contact_info = [
             f"Responsável: {agreement['contact_name']}" if agreement.get("contact_name") else "",
             f"Telefone: {agreement['contact_phone']}" if agreement.get("contact_phone") else "",
@@ -1140,7 +1177,7 @@ with tab_tracking:
             try:
                 generated = core.generate_agreement_pdf(agreement_id)
                 core.export_backup()
-                st.success(f"Termo PDF gerado: {generated.name}")
+                notify(f"Termo PDF gerado: {generated.name}")
                 st.rerun()
             except (RuntimeError, OSError, ValueError) as error:
                 st.error(f"Não foi possível gerar o PDF: {error}")
@@ -1151,7 +1188,7 @@ with tab_tracking:
             linked_view = linked_invoices.rename(columns={
                 "invoice_number": "Duplicata", "due_date": "Vencimento original", "principal": "Valor original", "days_overdue": "Dias de atraso", "fine": "Multa", "interest": "Juros",
             })
-            st.dataframe(linked_view[["Duplicata", "Vencimento original", "Valor original", "Dias de atraso", "Multa", "Juros"]], use_container_width=True, hide_index=True)
+            show_table(linked_view[["Duplicata", "Vencimento original", "Valor original", "Dias de atraso", "Multa", "Juros"]], use_container_width=True, hide_index=True)
         installments = core.installments_frame(agreement_id)
         if installments.empty:
             st.info("Este acordo não possui parcelas registradas.")
@@ -1166,7 +1203,7 @@ with tab_tracking:
             })[["id", "Tipo", "Número", "Valor", "Vencimento", "Situação"]].copy()
             editable["Vencimento"] = pd.to_datetime(editable["Vencimento"]).dt.date
             edited = st.data_editor(
-                editable,
+                editable.style.format({"Valor": core.currency_label}),
                 key=f"agreement_installments_{agreement_id}_{editor_version}",
                 use_container_width=True,
                 hide_index=True,
@@ -1175,7 +1212,7 @@ with tab_tracking:
                     "id": None,
                     "Tipo": st.column_config.TextColumn("Tipo"),
                     "Número": st.column_config.NumberColumn("Parcela", format="%d"),
-                    "Valor": st.column_config.NumberColumn("Valor", format="R$ %.2f"),
+                    "Valor": st.column_config.NumberColumn("Valor"),
                     "Vencimento": st.column_config.DateColumn("Vencimento", format="DD/MM/YYYY"),
                     "Situação": st.column_config.SelectboxColumn("Situação", options=["Pendente", "Paga"], required=True),
                 },
@@ -1189,7 +1226,7 @@ with tab_tracking:
                     status = core.update_agreement_installments(agreement_id, updates)
                     core.export_backup()
                     st.session_state["installment_editor_version"] = editor_version + 1
-                    st.success(f"Parcelas salvas. Situação do acordo: {status}.")
+                    notify(f"Parcelas salvas. Situação do acordo: {status}.")
                     st.rerun()
                 except (ValueError, TypeError) as error:
                     st.error(str(error))
@@ -1197,15 +1234,14 @@ with tab_tracking:
             if agreement["agreement_status"] == "Cancelado":
                 st.info("Acordo cancelado. Os boletos vinculados estão novamente em aberto e disponíveis na carteira de cobranças.")
         if pdf_path.is_file() and agreement["agreement_status"] != "Cancelado":
-            money_text = lambda amount: "R$ " + f"{float(amount):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
             agreement_payments = []
             for payment in installments.to_dict("records"):
                 payment_label = "Entrada" if payment.get("kind") == "Entrada" else f"Parcela {int(payment.get('installment_number', 0))}"
                 payment_due = date.fromisoformat(str(payment["due_date"])[:10]).strftime("%d/%m/%Y")
-                agreement_payments.append(f"{payment_label}: {money_text(payment['amount'])} em {payment_due}")
+                agreement_payments.append(f"{payment_label}: {core.currency_label(payment['amount'])} em {payment_due}")
             agreement_context = {
-                "valor": money_text(agreement["total"]),
-                "entrada": money_text(agreement.get("entry_amount", 0) or 0),
+                "valor": core.currency_label(agreement["total"]),
+                "entrada": core.currency_label(agreement.get("entry_amount", 0) or 0),
                 "parcelas": "; ".join(agreement_payments) if agreement_payments else "Pagamento integral",
                 "duplicatas": ", ".join(linked_invoices["invoice_number"].astype(str).tolist()) if not linked_invoices.empty else "",
             }
@@ -1222,20 +1258,21 @@ with tab_tracking:
                     "com os detalhes do acordo, para uma nova cobrança."
                 )
                 pending_total = float(installments.loc[installments["status"] == "Pendente", "amount"].sum()) if not installments.empty else 0.0
-                st.metric("Saldo que ficará registrado", currency(pending_total))
+                st.metric("Saldo que ficará registrado", core.currency_label(pending_total))
                 break_reason = st.text_input("Motivo", key=f"break_reason_{agreement_id}", placeholder="Ex.: não pagou a 2ª parcela e não responde")
                 confirm_break = st.checkbox("Confirmo que o acordo foi quebrado", key=f"confirm_break_{agreement_id}")
                 if st.button("Registrar quebra do acordo", key=f"break_agreement_{agreement_id}", disabled=not confirm_break):
                     try:
-                        core.break_agreement(agreement_id, break_reason)
+                        balance = core.break_agreement(agreement_id, break_reason)
                         core.export_backup()
+                        notify(f"Quebra registrada. Saldo remanescente: {core.currency_label(balance)}.")
                         st.rerun()
                     except ValueError as error:
                         st.error(str(error))
         if agreement["agreement_status"] == "Quebrado":
             broken_date = date.fromisoformat(str(agreement["broken_at"])).strftime("%d/%m/%Y")
             st.warning(
-                f"Acordo quebrado em {broken_date}. Saldo remanescente: {currency(agreement['remaining_amount'])}. "
+                f"Acordo quebrado em {broken_date}. Saldo remanescente: {core.currency_label(agreement['remaining_amount'])}. "
                 f"Motivo: {agreement['broken_reason']}"
             )
             st.caption("Se foi engano ou se o cliente voltou a pagar, reative o acordo para continuar o acompanhamento das parcelas.")
@@ -1243,6 +1280,7 @@ with tab_tracking:
                 try:
                     core.reactivate_broken_agreement(agreement_id)
                     core.export_backup()
+                    notify("Acordo reativado. As parcelas voltaram ao acompanhamento.")
                     st.rerun()
                 except ValueError as error:
                     st.error(str(error))
@@ -1261,10 +1299,10 @@ with tab_history:
     if history.empty:
         st.info("As importações, contatos e negociações aparecerão aqui.")
     else:
-        st.dataframe(history, use_container_width=True, hide_index=True)
+        show_table(history, use_container_width=True, hide_index=True)
     st.subheader("Negociações")
     negotiations = core.negotiations_frame()
-    st.dataframe(negotiations, use_container_width=True, hide_index=True) if not negotiations.empty else st.caption("Nenhum acordo registrado.")
+    show_table(negotiations, use_container_width=True, hide_index=True) if not negotiations.empty else st.caption("Nenhum acordo registrado.")
     if st.button("Gerar backup Excel agora"):
         path = core.export_backup()
         st.success(f"Backup salvo em {path}")

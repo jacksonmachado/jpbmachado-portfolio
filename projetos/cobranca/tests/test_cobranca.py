@@ -654,6 +654,18 @@ class IndicatorsBackupAndSettingsTests(CobrançaTestCase):
         self.assertGreater(indicators["agreement_overdue"], 0)
         self.assertGreater(indicators["agreement_pending"], 0)
 
+    def test_aging_summary_has_the_same_shape_without_data(self) -> None:
+        empty = core.aging_summary(self.db)
+        self.seed_invoice()
+        filled = core.aging_summary(self.db)
+        self.assertEqual(empty.index.name, filled.index.name)
+        self.assertEqual(list(empty.index), list(filled.index))
+        self.assertEqual(list(empty.columns), list(filled.columns))
+
+    def test_values_are_written_in_brazilian_format(self) -> None:
+        self.assertEqual(core.currency_label(1892.95), "R$ 1.892,95")
+        self.assertEqual(core.currency_label(0), "R$ 0,00")
+
     def test_aging_summary_uses_five_expected_buckets(self) -> None:
         rows = [(f"Cliente {days}", f"DUP-{days}", TODAY - timedelta(days=days), 10) for days in (1, 6, 16, 31, 61)]
         self.import_rows(rows)

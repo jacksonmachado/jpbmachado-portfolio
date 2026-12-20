@@ -47,7 +47,7 @@ def percent_label(value: float) -> str:
     return f"{float(value):g}%".replace(".", ",")
 
 
-def _currency_label(value: float) -> str:
+def currency_label(value: float) -> str:
     return f"R$ {value:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 DEFAULT_TEMPLATES = {
@@ -961,7 +961,7 @@ def import_statement(
                     "VALUES (?, ?, ?, ?, ?, ?, 'Aberto', ?, ?, ?)",
                     (invoice, customer, customer_code, emp_code, amount, due, import_date.isoformat(), import_date.isoformat(), now),
                 )
-                _log(db, invoice, "Duplicata importada", f"Cliente {customer}; valor {amount:.2f}; vencimento {due}.", import_date)
+                _log(db, invoice, "Duplicata importada", f"Cliente {customer}; valor {currency_label(amount)}; vencimento {due}.", import_date)
                 added += 1
             else:
                 active_agreement = db.execute(
@@ -976,7 +976,7 @@ def import_statement(
                     _log(db, invoice, "Duplicata reaberta", "Duplicata reapareceu em novo extrato.", import_date)
                     reopened += 1
                 elif (existing["customer"], existing["amount"], existing["due_date"]) != (customer, amount, due):
-                    _log(db, invoice, "Dados atualizados", f"Cliente {customer}; valor {amount:.2f}; vencimento {due}.", import_date)
+                    _log(db, invoice, "Dados atualizados", f"Cliente {customer}; valor {currency_label(amount)}; vencimento {due}.", import_date)
                     updated += 1
                 db.execute(
                     "UPDATE invoices SET customer=?, customer_code=COALESCE(NULLIF(?, ''), customer_code), emp_code=COALESCE(NULLIF(?, ''), emp_code), amount=?, due_date=?, status=?, manual_paid=CASE WHEN ? THEN manual_paid ELSE 0 END, manual_entry=0, last_seen=?, updated_at=? WHERE invoice_number=?",
@@ -1045,14 +1045,14 @@ def add_manual_invoices(
                     "VALUES (?, ?, ?, ?, ?, ?, 'Aberto', ?, ?, ?, 1)",
                     (invoice, customer, customer_code, emp_code, amount, due, date.today().isoformat(), date.today().isoformat(), now),
                 )
-                _log(db, invoice, "Duplicata cadastrada manualmente", f"Origem: {filename}. Cliente {customer}; valor {amount:.2f}; vencimento {due}.", date.today())
+                _log(db, invoice, "Duplicata cadastrada manualmente", f"Origem: {filename}. Cliente {customer}; valor {currency_label(amount)}; vencimento {due}.", date.today())
                 added += 1
             elif existing["status"] == "Pago":
                 db.execute(
                     "UPDATE invoices SET customer=?, customer_code=COALESCE(NULLIF(?, ''), customer_code), emp_code=COALESCE(NULLIF(?, ''), emp_code), amount=?, due_date=?, status='Aberto', manual_paid=0, manual_entry=1, last_seen=?, updated_at=? WHERE invoice_number=?",
                     (customer, customer_code, emp_code, amount, due, date.today().isoformat(), now, invoice),
                 )
-                _log(db, invoice, "Duplicata reaberta manualmente", f"Origem: {filename}. Cliente {customer}; valor {amount:.2f}; vencimento {due}.", date.today())
+                _log(db, invoice, "Duplicata reaberta manualmente", f"Origem: {filename}. Cliente {customer}; valor {currency_label(amount)}; vencimento {due}.", date.today())
                 reopened += 1
             elif existing["status"] == "Aberto":
                 if (existing["customer"], existing["amount"], existing["due_date"]) != (customer, amount, due):
@@ -1060,7 +1060,7 @@ def add_manual_invoices(
                         "UPDATE invoices SET customer=?, customer_code=COALESCE(NULLIF(?, ''), customer_code), emp_code=COALESCE(NULLIF(?, ''), emp_code), amount=?, due_date=?, updated_at=? WHERE invoice_number=?",
                         (customer, customer_code, emp_code, amount, due, now, invoice),
                     )
-                    _log(db, invoice, "Dados atualizados manualmente", f"Origem: {filename}. Cliente {customer}; valor {amount:.2f}; vencimento {due}.", date.today())
+                    _log(db, invoice, "Dados atualizados manualmente", f"Origem: {filename}. Cliente {customer}; valor {currency_label(amount)}; vencimento {due}.", date.today())
                 unchanged += 1
             else:
                 raise ValueError(f"A duplicata {invoice} está na situação {existing['status']} e não pode ser cadastrada como boleto avulso.")
@@ -1214,7 +1214,7 @@ def aging_summary(
     frame = invoices_frame(db_path)
     buckets = ["1–5 dias", "6–15 dias", "16–30 dias", "31–60 dias", "Mais de 60 dias"]
     if frame.empty:
-        return pd.DataFrame({"Boletos": [0] * len(buckets), "Valor (R$)": [0.0] * len(buckets)}, index=buckets)
+        return pd.DataFrame({"Boletos": [0] * len(buckets), "Valor (R$)": [0.0] * len(buckets)}, index=pd.Index(buckets, name="Faixa de atraso"))
     overdue = frame[(frame["status"] == "Aberto") & (frame["due_date"] < as_of.isoformat())].copy()
     if bounds:
         overdue = overdue[(overdue["due_date"] >= bounds[0]) & (overdue["due_date"] < bounds[1])]
@@ -1471,7 +1471,7 @@ def build_report_data(
                 ).fetchall()
                 pending = [
                     f"{'Entrada' if item['kind'] == 'Entrada' else 'Parcela ' + str(item['installment_number'])}: "
-                    f"{_currency_label(item['amount'])}, venc. {date.fromisoformat(item['due_date']).strftime('%d/%m/%Y')}"
+                    f"{currency_label(item['amount'])}, venc. {date.fromisoformat(item['due_date']).strftime('%d/%m/%Y')}"
                     for item in installments if item["status"] == "Pendente"
                 ]
                 rows.append({
@@ -1955,14 +1955,14 @@ def create_consolidated_email(
         timing = f"atraso de {(today - due).days} dia(s)" if due < today else "vence hoje" if due == today else f"a vencer em {(due - today).days} dia(s)"
         lines.append(
             f"• Parcela {row['source_invoice_number']} — vencimento {due_label} — "
-            f"{_currency_label(amount)} — {timing}"
+            f"{currency_label(amount)} — {timing}"
         )
     context = {
         "empresa": company,
         "cliente": customer,
         "quantidade": str(len(rows)),
         "parcelas": "\n".join(lines),
-        "valor_total": _currency_label(total),
+        "valor_total": currency_label(total),
         "email_empresa": company_email,
     }
     template = get_setting("templates", db_path)["consolidado"]
@@ -2382,7 +2382,7 @@ def save_negotiation(
                 "INSERT INTO installments(negotiation_id, installment_number, amount, due_date) VALUES (?, ?, ?, ?)",
                 (negotiation_id, number, installment_amount, due.isoformat()),
             )
-        _log(db, invoice_number, "Negociação registrada", f"Total R$ {result['total']:.2f} em {installments} parcela(s). {notes}".strip(), as_of)
+        _log(db, invoice_number, "Negociação registrada", f"Total {currency_label(result['total'])} em {installments} parcela(s). {notes}".strip(), as_of)
     return int(negotiation_id), result
 
 
@@ -2474,7 +2474,7 @@ def save_client_negotiation(
                 "INSERT INTO installments(negotiation_id, installment_number, amount, due_date) VALUES (?, ?, ?, ?)",
                 (negotiation_id, number, installment_amount, due_date.isoformat()),
             )
-        _log(db, None, "Acordo criado", f"Acordo #{negotiation_id} para {customer}: total R$ {calculation['total']:.2f}; entrada R$ {entry_amount:.2f}; saldo parcelado R$ {calculation['installment_balance']:.2f} em {len(installment_due_dates)} parcela(s). {notes}".strip(), as_of)
+        _log(db, None, "Acordo criado", f"Acordo #{negotiation_id} para {customer}: total {currency_label(calculation['total'])}; entrada {currency_label(entry_amount)}; saldo parcelado {currency_label(calculation['installment_balance'])} em {len(installment_due_dates)} parcela(s). {notes}".strip(), as_of)
     return negotiation_id, calculation
 
 
@@ -2971,7 +2971,7 @@ def break_agreement(
         _log(
             db, None, "Acordo quebrado",
             f"Acordo #{negotiation_id} de {agreement['client']}: {len(pending)} parcela(s) pendente(s); "
-            f"saldo remanescente {_currency_label(balance)}. Motivo: {reason}", when,
+            f"saldo remanescente {currency_label(balance)}. Motivo: {reason}", when,
         )
     return balance
 
