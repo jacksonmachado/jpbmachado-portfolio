@@ -210,6 +210,9 @@ def initialize(db_path: Path | str = DB_PATH) -> None:
                 contact_email TEXT NOT NULL DEFAULT '',
                 notes TEXT NOT NULL DEFAULT '',
                 agreement_status TEXT NOT NULL DEFAULT 'Ativo',
+                broken_at TEXT,
+                broken_reason TEXT NOT NULL DEFAULT '',
+                remaining_amount REAL NOT NULL DEFAULT 0,
                 FOREIGN KEY(invoice_number) REFERENCES invoices(invoice_number)
             );
             CREATE TABLE IF NOT EXISTS negotiation_invoices (
@@ -272,7 +275,11 @@ def initialize(db_path: Path | str = DB_PATH) -> None:
             db.execute("ALTER TABLE negotiations ADD COLUMN entry_due_date TEXT")
         if "pdf_path" not in negotiation_columns:
             db.execute("ALTER TABLE negotiations ADD COLUMN pdf_path TEXT")
-        for column in ("contact_name", "contact_phone", "contact_email"):
+        if "broken_at" not in negotiation_columns:
+            db.execute("ALTER TABLE negotiations ADD COLUMN broken_at TEXT")
+        if "remaining_amount" not in negotiation_columns:
+            db.execute("ALTER TABLE negotiations ADD COLUMN remaining_amount REAL NOT NULL DEFAULT 0")
+        for column in ("contact_name", "contact_phone", "contact_email", "broken_reason"):
             if column not in negotiation_columns:
                 db.execute(f"ALTER TABLE negotiations ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
         installment_columns = {row["name"] for row in db.execute("PRAGMA table_info(installments)")}
@@ -290,7 +297,7 @@ def initialize(db_path: Path | str = DB_PATH) -> None:
         db.execute(
             "UPDATE invoices SET status='Negociado' WHERE invoice_number IN ("
             "SELECT ni.invoice_number FROM negotiation_invoices ni JOIN negotiations n ON n.id=ni.negotiation_id "
-            "WHERE n.agreement_status='Ativo') AND status='Aberto'"
+            "WHERE n.agreement_status IN ('Ativo', 'Quebrado')) AND status='Aberto'"
         )
         for key, value in DEFAULT_SETTINGS.items():
             db.execute(
@@ -827,11 +834,12 @@ def preview_statement(
             row["invoice_key"]: row["source_invoice_number"]
             for row in db.execute("SELECT invoice_key, source_invoice_number FROM invoice_identity_map")
         }
+        # Boletos de acordo quebrado continuam baixados: a dívida passou a ser o saldo do acordo.
         active_agreements = {
             row["invoice_number"]
             for row in db.execute(
                 "SELECT DISTINCT ni.invoice_number FROM negotiation_invoices ni "
-                "JOIN negotiations n ON n.id=ni.negotiation_id WHERE n.agreement_status='Ativo'"
+                "JOIN negotiations n ON n.id=ni.negotiation_id WHERE n.agreement_status IN ('Ativo', 'Quebrado')"
             )
         }
         current = {record[1] for record in records}
@@ -911,7 +919,7 @@ def import_statement(
             else:
                 active_agreement = db.execute(
                     "SELECT 1 FROM negotiation_invoices ni JOIN negotiations n ON n.id=ni.negotiation_id "
-                    "WHERE ni.invoice_number=? AND n.agreement_status='Ativo' LIMIT 1",
+                    "WHERE ni.invoice_number=? AND n.agreement_status IN ('Ativo', 'Quebrado') LIMIT 1",
                     (invoice,),
                 ).fetchone()
                 manual_payment_confirmed = existing["status"] == "Pago" and bool(existing["manual_paid"])
@@ -1093,6 +1101,7 @@ def financial_indicators(
     paid_installment_period, paid_installment_params = _period_sql("paid_at", bounds)
     overdue_installment_period, overdue_installment_params = _period_sql("due_date", bounds)
     pending_installment_period, pending_installment_params = _period_sql("due_date", bounds)
+    broken_period, broken_params = _period_sql("broken_at", bounds)
     with connect(db_path) as db:
         overdue_open = db.execute(
             "SELECT COALESCE(SUM(amount), 0) FROM invoices WHERE status='Aberto' AND due_date < ?" + overdue_open_period,
@@ -1122,12 +1131,16 @@ def financial_indicators(
             paid_installment_params,
         ).fetchone()[0]
         agreement_overdue = db.execute(
-            "SELECT COALESCE(SUM(p.amount), 0) FROM installments p JOIN negotiations n ON n.id=p.negotiation_id WHERE p.status='Pendente' AND p.due_date < ? AND n.agreement_status!='Cancelado'" + overdue_installment_period.replace("due_date", "p.due_date"),
+            "SELECT COALESCE(SUM(p.amount), 0) FROM installments p JOIN negotiations n ON n.id=p.negotiation_id WHERE p.status='Pendente' AND p.due_date < ? AND n.agreement_status NOT IN ('Cancelado', 'Quebrado')" + overdue_installment_period.replace("due_date", "p.due_date"),
             [today_iso, *overdue_installment_params],
         ).fetchone()[0]
         agreement_pending = db.execute(
-            "SELECT COALESCE(SUM(p.amount), 0) FROM installments p JOIN negotiations n ON n.id=p.negotiation_id WHERE p.status='Pendente' AND p.due_date >= ? AND n.agreement_status!='Cancelado'" + pending_installment_period.replace("due_date", "p.due_date"),
+            "SELECT COALESCE(SUM(p.amount), 0) FROM installments p JOIN negotiations n ON n.id=p.negotiation_id WHERE p.status='Pendente' AND p.due_date >= ? AND n.agreement_status NOT IN ('Cancelado', 'Quebrado')" + pending_installment_period.replace("due_date", "p.due_date"),
             [today_iso, *pending_installment_params],
+        ).fetchone()[0]
+        broken_balance = db.execute(
+            "SELECT COALESCE(SUM(remaining_amount), 0) FROM negotiations WHERE agreement_status='Quebrado'" + broken_period,
+            broken_params,
         ).fetchone()[0]
     return {
         "overdue_open": float(overdue_open),
@@ -1136,6 +1149,7 @@ def financial_indicators(
         "agreement_paid": float(agreement_paid),
         "agreement_overdue": float(agreement_overdue),
         "agreement_pending": float(agreement_pending),
+        "broken_balance": float(broken_balance),
     }
 
 
@@ -1233,13 +1247,13 @@ def agreement_status_summary(
     bounds = _period_bounds(period, year, month)
     period_clause, period_params = _period_sql("created_at", bounds)
     with connect(db_path) as db:
-        agreements = pd.read_sql_query("SELECT id, client, total, agreement_status FROM negotiations WHERE 1=1" + period_clause + " ORDER BY id", db, params=period_params)
+        agreements = pd.read_sql_query("SELECT id, client, total, agreement_status, remaining_amount FROM negotiations WHERE 1=1" + period_clause + " ORDER BY id", db, params=period_params)
         installments = pd.read_sql_query("SELECT p.negotiation_id, p.amount, p.due_date, p.status FROM installments p JOIN negotiations n ON n.id=p.negotiation_id WHERE n.agreement_status!='Cancelado'", db)
-    columns = ["Situação", "Acordos", "Valor negociado (R$)", "Parcelas pagas (R$)", "Parcelas vencidas (R$)"]
+    columns = ["Situação", "Acordos", "Valor negociado (R$)", "Parcelas pagas (R$)", "Parcelas vencidas (R$)", "Saldo remanescente (R$)"]
     if agreements.empty:
         return pd.DataFrame(columns=columns)
     if installments.empty:
-        agreements["Situação"] = agreements["agreement_status"].map(lambda value: "Cancelado" if value == "Cancelado" else "Sem parcelas")
+        agreements["Situação"] = agreements["agreement_status"].map(lambda value: value if value in ("Cancelado", "Quebrado") else "Sem parcelas")
         agreements["Parcelas pagas (R$)"] = 0.0
         agreements["Parcelas vencidas (R$)"] = 0.0
     else:
@@ -1253,15 +1267,17 @@ def agreement_status_summary(
         )
         agreements = agreements.join(details, on="id")
         agreements[["pendentes", "pagas", "total_parcelas", "pagas_valor", "vencidas_valor"]] = agreements[["pendentes", "pagas", "total_parcelas", "pagas_valor", "vencidas_valor"]].fillna(0)
+        # No acordo quebrado, as parcelas pendentes já estão somadas no saldo remanescente.
+        agreements.loc[agreements["agreement_status"] == "Quebrado", "vencidas_valor"] = 0
         agreements["Situação"] = agreements.apply(
-            lambda row: "Cancelado" if row["agreement_status"] == "Cancelado" else "Com parcela vencida" if row["vencidas_valor"] > 0 else "Em dia" if row["pendentes"] > 0 else "Concluído",
+            lambda row: row["agreement_status"] if row["agreement_status"] in ("Cancelado", "Quebrado") else "Com parcela vencida" if row["vencidas_valor"] > 0 else "Em dia" if row["pendentes"] > 0 else "Concluído",
             axis=1,
         )
         agreements["Parcelas pagas (R$)"] = agreements["pagas_valor"]
         agreements["Parcelas vencidas (R$)"] = agreements["vencidas_valor"]
     summary = agreements.groupby("Situação", as_index=False).agg(
         Acordos=("id", "count"),
-        **{"Valor negociado (R$)": ("total", "sum"), "Parcelas pagas (R$)": ("Parcelas pagas (R$)", "sum"), "Parcelas vencidas (R$)": ("Parcelas vencidas (R$)", "sum")},
+        **{"Valor negociado (R$)": ("total", "sum"), "Parcelas pagas (R$)": ("Parcelas pagas (R$)", "sum"), "Parcelas vencidas (R$)": ("Parcelas vencidas (R$)", "sum"), "Saldo remanescente (R$)": ("remaining_amount", "sum")},
     )
     return summary[columns]
 
@@ -1271,6 +1287,7 @@ REPORT_TYPES = (
     "Boletos pagos",
     "Negociações",
     "Parcelas de acordos",
+    "Saldos de acordos quebrados",
     "Histórico de contatos",
     "Atrasos por cliente",
     "Títulos à vista (não importados)",
@@ -1307,6 +1324,7 @@ def build_report_data(
             "Boletos pagos": "i.customer",
             "Negociações": "COALESCE(NULLIF(n.client, ''), i.customer)",
             "Parcelas de acordos": "COALESCE(NULLIF(n.client, ''), i.customer)",
+            "Saldos de acordos quebrados": "n.client",
             "Histórico de contatos": "i.customer",
             "Atrasos por cliente": "i.customer",
             "Títulos à vista (não importados)": "customer",
@@ -1383,6 +1401,46 @@ def build_report_data(
         )
         with connect(db_path) as db:
             return pd.read_sql_query(query, db, params=[*period_params, *customer_params])
+
+    if report_type == "Saldos de acordos quebrados":
+        period_sql, period_params = _period_sql("n.broken_at", bounds)
+        with connect(db_path) as db:
+            agreements = db.execute(
+                "SELECT n.* FROM negotiations n WHERE n.agreement_status='Quebrado'" + period_sql + customer_filter +
+                " ORDER BY n.broken_at DESC, n.client, n.id",
+                [*period_params, *customer_params],
+            ).fetchall()
+            rows = []
+            for agreement in agreements:
+                invoices = db.execute(
+                    "SELECT COALESCE(m.source_invoice_number, ni.invoice_number) AS number FROM negotiation_invoices ni "
+                    "LEFT JOIN invoice_identity_map m ON m.invoice_key=ni.invoice_number WHERE ni.negotiation_id=? ORDER BY number",
+                    (agreement["id"],),
+                ).fetchall()
+                installments = db.execute(
+                    "SELECT * FROM installments WHERE negotiation_id=? ORDER BY installment_number", (agreement["id"],)
+                ).fetchall()
+                pending = [
+                    f"{'Entrada' if item['kind'] == 'Entrada' else 'Parcela ' + str(item['installment_number'])}: "
+                    f"{_currency_label(item['amount'])}, venc. {date.fromisoformat(item['due_date']).strftime('%d/%m/%Y')}"
+                    for item in installments if item["status"] == "Pendente"
+                ]
+                rows.append({
+                    "Cliente": agreement["client"],
+                    "Data do acordo": agreement["created_at"][:10],
+                    "Data da quebra": agreement["broken_at"],
+                    "Motivo": agreement["broken_reason"],
+                    "Duplicatas": ", ".join(str(item["number"]) for item in invoices),
+                    "Total acordado": agreement["total"],
+                    "Valor pago": _money_round(sum(item["amount"] for item in installments if item["status"] == "Paga")),
+                    "Parcelas pendentes": "\n".join(pending),
+                    "Saldo remanescente": agreement["remaining_amount"],
+                    "Contato": " · ".join(part for part in (agreement["contact_name"], agreement["contact_phone"], agreement["contact_email"]) if part),
+                })
+        return pd.DataFrame(rows, columns=[
+            "Cliente", "Data do acordo", "Data da quebra", "Motivo", "Duplicatas", "Total acordado",
+            "Valor pago", "Parcelas pendentes", "Saldo remanescente", "Contato",
+        ])
 
     if report_type == "Histórico de contatos":
         period_sql, period_params = _period_sql("h.event_date", bounds)
@@ -1508,7 +1566,7 @@ def report_pdf_bytes(
     header = Table([[title, logo_element]], colWidths=[available_width - 17 * mm, 17 * mm], hAlign="LEFT")
     header.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
     story: list[Any] = [header, Paragraph(f"{html.escape(period_label)} | Emitido em {date.today():%d/%m/%Y} | Registros: {len(frame)}", body_style)]
-    total_column = next((column for column in ("Valor", "Total acordado", "Valor da parcela", "Valor vencido (R$)") if column in frame.columns), None)
+    total_column = next((column for column in ("Saldo remanescente", "Valor", "Total acordado", "Valor da parcela", "Valor vencido (R$)") if column in frame.columns), None)
     if total_column and not frame.empty:
         total = float(pd.to_numeric(frame[total_column], errors="coerce").fillna(0).sum())
         total_text = "R$ " + f"{total:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
@@ -1519,7 +1577,7 @@ def report_pdf_bytes(
     else:
         headers = [Paragraph(html.escape(str(column)), header_style) for column in frame.columns]
         table_data: list[list[Any]] = [headers]
-        money_words = ("Valor", "Principal", "Multa", "Juros", "Desconto", "Total", "Entrada")
+        money_words = ("Valor", "Principal", "Multa", "Juros", "Desconto", "Total", "Entrada", "Saldo")
         for record in frame.itertuples(index=False, name=None):
             cells = []
             for column, value in zip(frame.columns, record):
@@ -2763,6 +2821,8 @@ def update_agreement_installments(
             raise ValueError("Acordo não encontrado.")
         if agreement["agreement_status"] == "Cancelado":
             raise ValueError("Este acordo foi cancelado e não pode mais ser alterado.")
+        if agreement["agreement_status"] == "Quebrado":
+            raise ValueError("Este acordo está quebrado. Reative-o antes de alterar as parcelas.")
         seen = set()
         for item in updates:
             installment_id = int(item["id"])
@@ -2805,6 +2865,64 @@ def update_agreement_installments(
                 db.execute("UPDATE invoices SET status='Negociado', updated_at=? WHERE invoice_number=? AND status='Pago'", (datetime.now().isoformat(timespec="seconds"), row["invoice_number"]))
             _log(db, None, "Acordo reaberto", f"Acordo #{negotiation_id} voltou ao acompanhamento de parcelas pendentes.", when)
         return new_status
+
+
+def break_agreement(
+    negotiation_id: int,
+    reason: str,
+    db_path: Path | str = DB_PATH,
+    when: date | None = None,
+) -> float:
+    """Encerra um acordo não cumprido e guarda à parte o saldo que falta pagar.
+
+    Os boletos do acordo continuam baixados: a dívida passa a ser o saldo remanescente.
+    """
+    when = when or date.today()
+    reason = str(reason).strip()
+    if not reason:
+        raise ValueError("Informe o motivo da quebra do acordo.")
+    with connect(db_path) as db:
+        agreement = db.execute("SELECT client, agreement_status FROM negotiations WHERE id=?", (negotiation_id,)).fetchone()
+        if not agreement:
+            raise ValueError("Acordo não encontrado.")
+        if agreement["agreement_status"] != "Ativo":
+            raise ValueError("Somente acordos ativos podem ser marcados como quebrados.")
+        pending = db.execute(
+            "SELECT amount FROM installments WHERE negotiation_id=? AND status='Pendente'", (negotiation_id,)
+        ).fetchall()
+        if not pending:
+            raise ValueError("O acordo não tem parcelas pendentes.")
+        balance = _money_round(sum(row["amount"] for row in pending))
+        db.execute(
+            "UPDATE negotiations SET agreement_status='Quebrado', broken_at=?, broken_reason=?, remaining_amount=? WHERE id=?",
+            (when.isoformat(), reason, balance, negotiation_id),
+        )
+        _log(
+            db, None, "Acordo quebrado",
+            f"Acordo #{negotiation_id} de {agreement['client']}: {len(pending)} parcela(s) pendente(s); "
+            f"saldo remanescente {_currency_label(balance)}. Motivo: {reason}", when,
+        )
+    return balance
+
+
+def reactivate_broken_agreement(
+    negotiation_id: int,
+    db_path: Path | str = DB_PATH,
+    when: date | None = None,
+) -> None:
+    """Desfaz a quebra: o acordo volta ao acompanhamento com as mesmas parcelas."""
+    when = when or date.today()
+    with connect(db_path) as db:
+        agreement = db.execute("SELECT client, agreement_status FROM negotiations WHERE id=?", (negotiation_id,)).fetchone()
+        if not agreement:
+            raise ValueError("Acordo não encontrado.")
+        if agreement["agreement_status"] != "Quebrado":
+            raise ValueError("Somente acordos quebrados podem ser reativados.")
+        db.execute(
+            "UPDATE negotiations SET agreement_status='Ativo', broken_at=NULL, broken_reason='', remaining_amount=0 WHERE id=?",
+            (negotiation_id,),
+        )
+        _log(db, None, "Acordo reativado", f"Acordo #{negotiation_id} de {agreement['client']} voltou ao acompanhamento de parcelas.", when)
 
 
 def cancel_completed_agreement(

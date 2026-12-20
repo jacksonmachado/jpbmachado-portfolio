@@ -358,6 +358,114 @@ class NegotiationTests(CobrançaTestCase):
             core.update_agreement_installments(agreement_id, [update | {"status": "Pendente"}] * 2, self.db)
 
 
+class BrokenAgreementTests(CobrançaTestCase):
+    """Acordo quebrado: boletos continuam baixados e o saldo fica guardado à parte."""
+
+    def broken_setup(self) -> tuple[int, list[dict]]:
+        self.seed_invoice(invoice="DUP-001", amount=1000, days_overdue=40)
+        agreement_id, _ = core.save_client_negotiation(
+            "Cliente A", 100,
+            [TODAY - timedelta(days=10), TODAY - timedelta(days=5), TODAY + timedelta(days=20)],
+            db_path=self.db,
+        )
+        rows = core.installments_frame(agreement_id, self.db).to_dict("records")
+        rows[0]["status"] = "Paga"
+        core.update_agreement_installments(agreement_id, rows, self.db)
+        return agreement_id, rows
+
+    def agreement(self, agreement_id: int) -> dict:
+        frame = core.negotiations_frame(self.db)
+        return frame[frame["id"] == agreement_id].iloc[0].to_dict()
+
+    def test_break_keeps_invoices_settled_and_stores_balance_and_details(self) -> None:
+        agreement_id, rows = self.broken_setup()
+        balance = core.break_agreement(agreement_id, "Parou de pagar", self.db, TODAY)
+        expected = round(rows[1]["amount"] + rows[2]["amount"], 2)
+        self.assertEqual(balance, expected)
+        saved = self.agreement(agreement_id)
+        self.assertEqual(saved["agreement_status"], "Quebrado")
+        self.assertEqual(saved["broken_at"], TODAY.isoformat())
+        self.assertEqual(saved["broken_reason"], "Parou de pagar")
+        self.assertEqual(saved["remaining_amount"], expected)
+        self.assertEqual(self.invoice_row()["status"], "Negociado")
+        self.assertIn("Acordo quebrado", core.history_frame(self.db)["event_type"].tolist())
+
+    def test_broken_agreement_invoice_is_not_reopened_by_new_import(self) -> None:
+        agreement_id, _ = self.broken_setup()
+        core.break_agreement(agreement_id, "Parou de pagar", self.db, TODAY)
+        rows = [("Cliente A", "DUP-001", TODAY - timedelta(days=40), 1000)]
+        frame = pd.DataFrame(rows, columns=list(COLUMNS.values()))
+        self.assertEqual(core.preview_statement(frame, COLUMNS, db_path=self.db, file_hash="novo")["reopened"], [])
+        self.import_rows(rows, file_hash="novo")
+        self.assertEqual(self.invoice_row()["status"], "Negociado")
+
+    def test_break_is_validated_and_locks_installments(self) -> None:
+        agreement_id, rows = self.broken_setup()
+        with self.assertRaisesRegex(ValueError, "motivo"):
+            core.break_agreement(agreement_id, "  ", self.db)
+        with self.assertRaisesRegex(ValueError, "não encontrado"):
+            core.break_agreement(999, "x", self.db)
+        core.break_agreement(agreement_id, "Parou de pagar", self.db)
+        with self.assertRaisesRegex(ValueError, "ativos"):
+            core.break_agreement(agreement_id, "de novo", self.db)
+        with self.assertRaisesRegex(ValueError, "quebrado"):
+            core.update_agreement_installments(agreement_id, rows, self.db)
+
+    def test_completed_agreement_cannot_be_broken(self) -> None:
+        agreement_id, rows = self.broken_setup()
+        core.update_agreement_installments(agreement_id, [{**row, "status": "Paga"} for row in rows], self.db)
+        with self.assertRaisesRegex(ValueError, "ativos"):
+            core.break_agreement(agreement_id, "x", self.db)
+
+    def test_reactivation_undoes_a_mistaken_break(self) -> None:
+        agreement_id, rows = self.broken_setup()
+        core.break_agreement(agreement_id, "Engano", self.db)
+        core.reactivate_broken_agreement(agreement_id, self.db)
+        saved = self.agreement(agreement_id)
+        self.assertEqual((saved["agreement_status"], saved["remaining_amount"], saved["broken_reason"]), ("Ativo", 0, ""))
+        self.assertEqual(core.update_agreement_installments(agreement_id, rows, self.db), "Ativo")
+        with self.assertRaisesRegex(ValueError, "quebrados"):
+            core.reactivate_broken_agreement(agreement_id, self.db)
+
+    def test_balance_moves_from_installments_to_its_own_indicator(self) -> None:
+        agreement_id, rows = self.broken_setup()
+        before = core.financial_indicators(self.db, TODAY)
+        self.assertEqual(before["agreement_overdue"], rows[1]["amount"])
+        self.assertEqual(before["broken_balance"], 0)
+        balance = core.break_agreement(agreement_id, "Parou de pagar", self.db, TODAY)
+        after = core.financial_indicators(self.db, TODAY)
+        self.assertEqual((after["agreement_overdue"], after["agreement_pending"]), (0, 0))
+        self.assertEqual(after["broken_balance"], balance)
+        self.assertEqual(after["agreement_paid"], before["agreement_paid"])
+        self.assertEqual(core.financial_indicators(self.db, TODAY, "Anual", TODAY.year - 1)["broken_balance"], 0)
+        summary = core.agreement_status_summary(self.db, TODAY).set_index("Situação")
+        self.assertEqual(summary.loc["Quebrado", "Saldo remanescente (R$)"], balance)
+        self.assertEqual(summary.loc["Quebrado", "Parcelas vencidas (R$)"], 0)
+
+    def test_report_lists_pending_installments_and_balance(self) -> None:
+        agreement_id, rows = self.broken_setup()
+        balance = core.break_agreement(agreement_id, "Parou de pagar", self.db, TODAY)
+        report = core.build_report_data("Saldos de acordos quebrados", customer="Cliente A", db_path=self.db, as_of=TODAY)
+        line = report.iloc[0]
+        self.assertEqual(line["Saldo remanescente"], balance)
+        self.assertEqual(line["Valor pago"], rows[0]["amount"])
+        self.assertEqual(line["Duplicatas"], "DUP-001")
+        self.assertEqual(line["Motivo"], "Parou de pagar")
+        self.assertIn((TODAY + timedelta(days=20)).strftime("%d/%m/%Y"), line["Parcelas pendentes"])
+        self.assertNotIn((TODAY - timedelta(days=10)).strftime("%d/%m/%Y"), line["Parcelas pendentes"])
+        self.assertTrue(core.report_pdf_bytes("Saldos de acordos quebrados", report, "Teste", self.db).startswith(b"%PDF"))
+        self.assertTrue(core.build_report_data("Saldos de acordos quebrados", customer="Cliente B", db_path=self.db).empty)
+
+    def test_database_created_before_this_change_is_upgraded(self) -> None:
+        agreement_id, _ = self.broken_setup()
+        with core.connect(self.db) as db:
+            for column in ("broken_at", "broken_reason", "remaining_amount"):
+                db.execute(f"ALTER TABLE negotiations DROP COLUMN {column}")
+        core.initialize(self.db)
+        self.assertEqual(self.agreement(agreement_id)["remaining_amount"], 0)
+        self.assertGreater(core.break_agreement(agreement_id, "Parou de pagar", self.db), 0)
+
+
 class IndicatorsBackupAndSettingsTests(CobrançaTestCase):
     def test_indicators_separate_open_paid_and_agreement_amounts(self) -> None:
         self.import_rows([

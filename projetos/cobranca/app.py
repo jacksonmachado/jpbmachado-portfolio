@@ -313,7 +313,8 @@ def period_filter(prefix: str) -> tuple[str, int | None, int | None]:
 with tab_dashboard:
     frame = core.invoices_frame()
     open_frame = frame[frame["status"] == "Aberto"] if not frame.empty else frame
-    negotiated = frame[frame["status"] == "Negociado"] if not frame.empty else frame
+    all_agreements = core.negotiations_frame()
+    active_agreements = all_agreements[all_agreements["agreement_status"] == "Ativo"]
     st.subheader("Tarefas de hoje")
     today_iso = date.today().isoformat()
     negotiation_threshold = int(core.get_setting("negotiation_threshold_days"))
@@ -401,7 +402,7 @@ with tab_dashboard:
     c1.metric("Duplicatas em aberto", len(open_frame))
     c2.metric("Valor em aberto", f"R$ {open_frame['amount'].sum():,.2f}" if not open_frame.empty else "R$ 0,00")
     c3.metric("Com alerta de negativação", int((open_frame["dias_atraso"] >= 5).sum()) if not open_frame.empty else 0)
-    c4.metric("Em acordo", int(negotiated["customer"].nunique()) if not negotiated.empty else 0)
+    c4.metric("Em acordo", int(active_agreements["customer_name"].nunique()) if not active_agreements.empty else 0)
     if frame.empty:
         st.info("Importe o primeiro relatório do ERP para começar.")
     else:
@@ -420,13 +421,14 @@ with tab_indicators:
     def currency(value: float) -> str:
         return f"R$ {value:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
-    metric_cols = st.columns(5)
+    metric_cols = [*st.columns(3), *st.columns(3)]
     metric_cols[0].metric("Boletos vencidos em aberto", currency(indicators["overdue_open"]))
     metric_cols[1].metric("Boletos vencidos pagos", currency(indicators["overdue_paid"]))
     metric_cols[2].metric("Valor total negociado", currency(indicators["agreement_total"]))
     metric_cols[3].metric("Parcelas de acordo pagas", currency(indicators["agreement_paid"]))
     metric_cols[4].metric("Parcelas de acordo vencidas", currency(indicators["agreement_overdue"]))
-    st.caption("A filtragem usa a data de vencimento para boletos em aberto e parcelas vencidas, a data da baixa para pagamentos e a data de criação para acordos.")
+    metric_cols[5].metric("Saldo de acordos quebrados", currency(indicators["broken_balance"]))
+    st.caption("A filtragem usa a data de vencimento para boletos em aberto e parcelas vencidas, a data da baixa para pagamentos, a data de criação para acordos e a data da quebra para o saldo de acordos quebrados.")
 
     st.divider()
     aging = core.aging_summary(period=indicator_period, year=indicator_year, month=indicator_month)
@@ -452,7 +454,7 @@ with tab_indicators:
     st.caption("Boletos pagos são contabilizados na data da baixa: quando desapareceram do relatório completo conciliado ou quando a baixa manual foi registrada. Parcelas de acordo usam a data em que foram marcadas como pagas.")
 
     st.divider()
-    st.markdown("**Acordos em dia, com atraso e concluídos**")
+    st.markdown("**Situação dos acordos**")
     agreement_summary = core.agreement_status_summary(period=indicator_period, year=indicator_year, month=indicator_month)
     if agreement_summary.empty:
         st.info("Ainda não há acordos registrados.")
@@ -469,6 +471,7 @@ with tab_indicators:
                     "Valor negociado (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
                     "Parcelas pagas (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
                     "Parcelas vencidas (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
+                    "Saldo remanescente (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
                 },
             )
 
@@ -497,6 +500,7 @@ with tab_reports:
             "Boletos pagos": "Valor",
             "Negociações": "Total acordado",
             "Parcelas de acordos": "Valor da parcela",
+            "Saldos de acordos quebrados": "Saldo remanescente",
             "Atrasos por cliente": "Valor vencido (R$)",
         "Títulos à vista (não importados)": "Valor",
         }.get(report_type)
@@ -504,7 +508,7 @@ with tab_reports:
             total_col.metric("Total do relatório", currency(report_data[total_column].sum()))
         report_display = report_data.copy()
         report_column_config = {}
-        currency_columns = {"Valor", "Principal", "Multa", "Juros", "Desconto", "Total acordado", "Entrada", "Valor da parcela", "Valor vencido (R$)"}
+        currency_columns = {"Valor", "Principal", "Multa", "Juros", "Desconto", "Total acordado", "Entrada", "Valor da parcela", "Valor vencido (R$)", "Valor pago", "Saldo remanescente"}
         for column in report_display.columns:
             if column in currency_columns:
                 report_column_config[column] = st.column_config.NumberColumn(column, format="R$ %.2f")
@@ -531,6 +535,8 @@ with tab_reports:
             st.caption("Este relatório lista títulos separados por terem data de cadastro igual à data de vencimento. O período considera a última importação em que apareceram.")
         elif report_type == "Boletos em aberto" or report_type == "Atrasos por cliente":
             st.caption("O filtro de período considera o vencimento do boleto.")
+        elif report_type == "Saldos de acordos quebrados":
+            st.caption("Cada linha é um acordo não cumprido: o que foi pago, as parcelas que ficaram pendentes e o saldo a cobrar. O período considera a data da quebra.")
         elif report_type == "Negociações":
             st.caption("O filtro de período considera a data de criação do acordo.")
         else:
@@ -1138,7 +1144,10 @@ with tab_tracking:
         if installments.empty:
             st.info("Este acordo não possui parcelas registradas.")
         else:
-            st.markdown("**Edite o vencimento individual e marque cada parcela como Paga ou Pendente.**")
+            if agreement["agreement_status"] == "Quebrado":
+                st.markdown("**Parcelas na data da quebra**")
+            else:
+                st.markdown("**Edite o vencimento individual e marque cada parcela como Paga ou Pendente.**")
             editor_version = st.session_state.get("installment_editor_version", 0)
             editable = installments.rename(columns={
                 "installment_number": "Número", "kind": "Tipo", "amount": "Valor", "due_date": "Vencimento", "status": "Situação",
@@ -1149,7 +1158,7 @@ with tab_tracking:
                 key=f"agreement_installments_{agreement_id}_{editor_version}",
                 use_container_width=True,
                 hide_index=True,
-                disabled=True if agreement["agreement_status"] == "Cancelado" else ["id", "Tipo", "Número", "Valor"],
+                disabled=True if agreement["agreement_status"] in ("Cancelado", "Quebrado") else ["id", "Tipo", "Número", "Valor"],
                 column_config={
                     "id": None,
                     "Tipo": st.column_config.TextColumn("Tipo"),
@@ -1159,7 +1168,7 @@ with tab_tracking:
                     "Situação": st.column_config.SelectboxColumn("Situação", options=["Pendente", "Paga"], required=True),
                 },
             )
-            if st.button("Salvar acompanhamento das parcelas", type="primary", key=f"save_installments_{agreement_id}", disabled=agreement["agreement_status"] == "Cancelado"):
+            if st.button("Salvar acompanhamento das parcelas", type="primary", key=f"save_installments_{agreement_id}", disabled=agreement["agreement_status"] in ("Cancelado", "Quebrado")):
                 try:
                     updates = [
                         {"id": int(row["id"]), "due_date": row["Vencimento"], "status": row["Situação"]}
@@ -1194,6 +1203,37 @@ with tab_tracking:
                 pdf_path.name, pdf_path.read_bytes(), agreement_context,
                 f"agreement_email_{agreement_id}",
             )
+        if agreement["agreement_status"] == "Ativo":
+            with st.expander("O cliente parou de pagar este acordo"):
+                st.write(
+                    "Os boletos continuam baixados. O valor das parcelas pendentes fica guardado como saldo remanescente, "
+                    "com os detalhes do acordo, para uma nova cobrança."
+                )
+                pending_total = float(installments.loc[installments["status"] == "Pendente", "amount"].sum()) if not installments.empty else 0.0
+                st.metric("Saldo que ficará registrado", currency(pending_total))
+                break_reason = st.text_input("Motivo", key=f"break_reason_{agreement_id}", placeholder="Ex.: não pagou a 2ª parcela e não responde")
+                confirm_break = st.checkbox("Confirmo que o acordo foi quebrado", key=f"confirm_break_{agreement_id}")
+                if st.button("Registrar quebra do acordo", key=f"break_agreement_{agreement_id}", disabled=not confirm_break):
+                    try:
+                        core.break_agreement(agreement_id, break_reason)
+                        core.export_backup()
+                        st.rerun()
+                    except ValueError as error:
+                        st.error(str(error))
+        if agreement["agreement_status"] == "Quebrado":
+            broken_date = date.fromisoformat(str(agreement["broken_at"])).strftime("%d/%m/%Y")
+            st.warning(
+                f"Acordo quebrado em {broken_date}. Saldo remanescente: {currency(agreement['remaining_amount'])}. "
+                f"Motivo: {agreement['broken_reason']}"
+            )
+            st.caption("Se foi engano ou se o cliente voltou a pagar, reative o acordo para continuar o acompanhamento das parcelas.")
+            if st.button("Reativar acordo", key=f"reactivate_agreement_{agreement_id}"):
+                try:
+                    core.reactivate_broken_agreement(agreement_id)
+                    core.export_backup()
+                    st.rerun()
+                except ValueError as error:
+                    st.error(str(error))
         if agreement["agreement_status"] == "Concluído":
             st.warning("Cancelar este acordo reabre os boletos vinculados e os devolve à carteira de cobranças.")
             confirm_cancel = st.checkbox("Confirmo o cancelamento e a reabertura dos boletos", key=f"confirm_cancel_agreement_{agreement_id}")
