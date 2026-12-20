@@ -1,0 +1,16 @@
+# Dados gerados pelo programa: nunca vão para o repositório
+dados/
+backups/
+output/
+outputs/
+*.sqlite3*
+*.db
+*.eml
+*.pdf
+*.xls
+*.xlsx
+
+# Ambiente do Python
+.venv/
+__pycache__/
+*.py[cod]
