@@ -155,6 +155,50 @@ class ImportAndReconciliationTests(CobrançaTestCase):
         self.assertIn("Duplicata reaberta", events)
 
 
+class ManualInvoiceReconciliationTests(CobrançaTestCase):
+    """Boletos avulsos não constam no ERP e não podem ser baixados por ausência."""
+
+    def frame(self, rows: list[tuple]) -> pd.DataFrame:
+        return pd.DataFrame(rows, columns=list(COLUMNS.values()))
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.manual = ("Cliente A", "AVULSO-1", TODAY - timedelta(days=5), 80)
+        self.erp = ("Cliente B", "ERP-1", TODAY - timedelta(days=5), 100)
+        self.gone = ("Cliente C", "ERP-2", TODAY - timedelta(days=5), 200)
+        core.add_manual_invoices(self.frame([self.manual]), COLUMNS, db_path=self.db)
+        self.import_rows([self.erp, self.gone], file_hash="dia-1")
+
+    def reconcile(self, rows: list[tuple]) -> dict:
+        return core.reconcile_statement(self.frame(rows), COLUMNS, "dia-2.xlsx", db_path=self.db)
+
+    def test_daily_reconciliation_settles_only_titles_that_left_the_report(self) -> None:
+        preview = core.preview_statement(self.frame([self.erp]), COLUMNS, db_path=self.db, file_hash="dia-2")
+        self.assertEqual([item["Duplicata"] for item in preview["paid"]], ["ERP-2"])
+        self.assertEqual(self.reconcile([self.erp])["paid"], 1)
+        self.assertEqual(self.invoice_row("AVULSO-1")["status"], "Aberto")
+        self.assertEqual(self.invoice_row("ERP-1")["status"], "Aberto")
+        self.assertEqual(self.invoice_row("ERP-2")["status"], "Pago")
+
+    def test_manual_invoice_follows_the_report_once_it_appears_there(self) -> None:
+        self.import_rows([self.erp, self.manual], file_hash="dia-2")
+        self.reconcile([self.erp])
+        self.assertEqual(self.invoice_row("AVULSO-1")["status"], "Pago")
+
+    def test_invoice_reopened_by_hand_is_not_settled_again(self) -> None:
+        self.reconcile([self.erp])
+        core.add_manual_invoices(self.frame([self.gone]), COLUMNS, db_path=self.db)
+        self.reconcile([self.erp])
+        self.assertEqual(self.invoice_row("ERP-2")["status"], "Aberto")
+
+    def test_old_database_recovers_manual_invoices_from_history(self) -> None:
+        with core.connect(self.db) as db:
+            db.execute("ALTER TABLE invoices DROP COLUMN manual_entry")
+        core.initialize(self.db)
+        self.assertEqual(self.invoice_row("AVULSO-1")["manual_entry"], 1)
+        self.assertEqual(self.invoice_row("ERP-1")["manual_entry"], 0)
+
+
 class EmailsAndContactTests(CobrançaTestCase):
     def test_semicolon_email_list_accepts_multiple_recipients_and_rejects_bad_address(self) -> None:
         self.assertEqual(core.parse_customer_emails(" a@exemplo.com ;b@exemplo.org "), ["a@exemplo.com", "b@exemplo.org"])

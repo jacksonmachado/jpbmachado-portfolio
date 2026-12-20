@@ -138,6 +138,7 @@ def initialize(db_path: Path | str = DB_PATH) -> None:
                 due_date TEXT NOT NULL,
                 status TEXT NOT NULL DEFAULT 'Aberto',
                 manual_paid INTEGER NOT NULL DEFAULT 0,
+                manual_entry INTEGER NOT NULL DEFAULT 0,
                 first_seen TEXT NOT NULL,
                 last_seen TEXT NOT NULL,
                 email_count INTEGER NOT NULL DEFAULT 0,
@@ -246,6 +247,14 @@ def initialize(db_path: Path | str = DB_PATH) -> None:
         invoice_columns = {row["name"] for row in db.execute("PRAGMA table_info(invoices)")}
         if "manual_paid" not in invoice_columns:
             db.execute("ALTER TABLE invoices ADD COLUMN manual_paid INTEGER NOT NULL DEFAULT 0")
+        if "manual_entry" not in invoice_columns:
+            db.execute("ALTER TABLE invoices ADD COLUMN manual_entry INTEGER NOT NULL DEFAULT 0")
+            # Bancos antigos: recupera pelo histórico os avulsos que nunca vieram em um relatório.
+            db.execute(
+                "UPDATE invoices SET manual_entry=1 WHERE status='Aberto' AND EXISTS (SELECT 1 FROM history h "
+                "WHERE h.invoice_number=invoices.invoice_number AND h.event_date=invoices.last_seen "
+                "AND h.event_type IN ('Duplicata cadastrada manualmente', 'Duplicata reaberta manualmente'))"
+            )
         for column in ("customer_code", "emp_code"):
             if column not in invoice_columns:
                 db.execute(f"ALTER TABLE invoices ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
@@ -860,7 +869,7 @@ def preview_statement(
             elif (existing["customer"], existing["amount"], existing["due_date"], existing["customer_code"], existing["emp_code"]) != (customer, amount, due, customer_code, emp_code):
                 preview["updated"].append(item)
         for invoice, existing in existing_rows.items():
-            if reconcile_missing and existing["status"] == "Aberto" and invoice not in current:
+            if reconcile_missing and existing["status"] == "Aberto" and not existing["manual_entry"] and invoice not in current:
                 preview["paid"].append({
                     "Cliente": existing["customer"],
                     "Código da empresa": existing["customer_code"],
@@ -902,7 +911,7 @@ def import_statement(
         records = _resolve_statement_identities(records, db, persist=True)
         prior_open = {
             row["invoice_number"]
-            for row in db.execute("SELECT invoice_number FROM invoices WHERE status = 'Aberto'")
+            for row in db.execute("SELECT invoice_number FROM invoices WHERE status='Aberto' AND manual_entry=0")
         }
         current = {record[1] for record in records}
         now = datetime.now().isoformat(timespec="seconds")
@@ -931,7 +940,7 @@ def import_statement(
                     _log(db, invoice, "Dados atualizados", f"Cliente {customer}; valor {amount:.2f}; vencimento {due}.", import_date)
                     updated += 1
                 db.execute(
-                    "UPDATE invoices SET customer=?, customer_code=COALESCE(NULLIF(?, ''), customer_code), emp_code=COALESCE(NULLIF(?, ''), emp_code), amount=?, due_date=?, status=?, manual_paid=CASE WHEN ? THEN manual_paid ELSE 0 END, last_seen=?, updated_at=? WHERE invoice_number=?",
+                    "UPDATE invoices SET customer=?, customer_code=COALESCE(NULLIF(?, ''), customer_code), emp_code=COALESCE(NULLIF(?, ''), emp_code), amount=?, due_date=?, status=?, manual_paid=CASE WHEN ? THEN manual_paid ELSE 0 END, manual_entry=0, last_seen=?, updated_at=? WHERE invoice_number=?",
                     (customer, customer_code, emp_code, amount, due, new_status, int(manual_payment_confirmed), import_date.isoformat(), now, invoice),
                 )
             db.execute(
@@ -959,20 +968,21 @@ def reconcile_statement(
     reconcile_date: date | None = None,
     db_path: Path | str = DB_PATH,
 ) -> dict[str, int]:
-    """Apply the weekly full-list reconciliation after an ERP report import."""
+    """Dá baixa nos boletos que saíram do relatório completo do ERP."""
     reconcile_date = reconcile_date or date.today()
     records = _statement_records(frame, columns, allow_empty=True)
     paid = 0
     with connect(db_path) as db:
         records = _resolve_statement_identities(records, db, persist=True)
         current = {record[1] for record in records}
-        prior_open = {row["invoice_number"] for row in db.execute("SELECT invoice_number FROM invoices WHERE status='Aberto'")}
+        # Boletos avulsos não constam no ERP: a ausência deles não indica pagamento.
+        prior_open = {row["invoice_number"] for row in db.execute("SELECT invoice_number FROM invoices WHERE status='Aberto' AND manual_entry=0")}
         now = datetime.now().isoformat(timespec="seconds")
         for invoice in prior_open - current:
             db.execute("UPDATE invoices SET status='Pago', updated_at=? WHERE invoice_number=?", (now, invoice))
-            _log(db, invoice, "Marcada como paga", f"Não constou no relatório completo ERP da conciliação semanal: {filename}.", reconcile_date)
+            _log(db, invoice, "Marcada como paga", f"Não constou no relatório completo do ERP na conciliação: {filename}.", reconcile_date)
             paid += 1
-        _log(db, None, "Conciliação semanal ERP concluída", f"{filename}: {len(current)} títulos conferidos; {paid} ausentes marcados como pagos.", reconcile_date)
+        _log(db, None, "Conciliação com o ERP concluída", f"{filename}: {len(current)} títulos conferidos; {paid} ausentes marcados como pagos.", reconcile_date)
     return {"checked": len(current), "paid": paid}
 
 
@@ -992,15 +1002,15 @@ def add_manual_invoices(
             existing = db.execute("SELECT * FROM invoices WHERE invoice_number=?", (invoice,)).fetchone()
             if existing is None:
                 db.execute(
-                    "INSERT INTO invoices(invoice_number, customer, customer_code, emp_code, amount, due_date, status, first_seen, last_seen, updated_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, 'Aberto', ?, ?, ?)",
+                    "INSERT INTO invoices(invoice_number, customer, customer_code, emp_code, amount, due_date, status, first_seen, last_seen, updated_at, manual_entry) "
+                    "VALUES (?, ?, ?, ?, ?, ?, 'Aberto', ?, ?, ?, 1)",
                     (invoice, customer, customer_code, emp_code, amount, due, date.today().isoformat(), date.today().isoformat(), now),
                 )
                 _log(db, invoice, "Duplicata cadastrada manualmente", f"Origem: {filename}. Cliente {customer}; valor {amount:.2f}; vencimento {due}.", date.today())
                 added += 1
             elif existing["status"] == "Pago":
                 db.execute(
-                    "UPDATE invoices SET customer=?, customer_code=COALESCE(NULLIF(?, ''), customer_code), emp_code=COALESCE(NULLIF(?, ''), emp_code), amount=?, due_date=?, status='Aberto', manual_paid=0, last_seen=?, updated_at=? WHERE invoice_number=?",
+                    "UPDATE invoices SET customer=?, customer_code=COALESCE(NULLIF(?, ''), customer_code), emp_code=COALESCE(NULLIF(?, ''), emp_code), amount=?, due_date=?, status='Aberto', manual_paid=0, manual_entry=1, last_seen=?, updated_at=? WHERE invoice_number=?",
                     (customer, customer_code, emp_code, amount, due, date.today().isoformat(), now, invoice),
                 )
                 _log(db, invoice, "Duplicata reaberta manualmente", f"Origem: {filename}. Cliente {customer}; valor {amount:.2f}; vencimento {due}.", date.today())

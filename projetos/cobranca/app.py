@@ -564,7 +564,7 @@ with tab_import:
 
     with import_tab:
         st.markdown("**Etapa 2 — importar a planilha estruturada**")
-        st.caption("A importação diária só adiciona ou atualiza os títulos do arquivo; não marca os ausentes como pagos.")
+        st.caption("A conciliação diária adiciona e atualiza os títulos do arquivo e, depois da sua conferência, marca como pagos os que saíram do relatório.")
         upload = st.file_uploader("Planilha estruturada (.xlsx)", type=["xlsx"], key="statement")
         if upload:
             try:
@@ -586,19 +586,19 @@ with tab_import:
                 st.info("Campos lidos: código da empresa e nome do cliente, EMP, duplicata, DT.CAD., DT.VENC. e VR.DUPLIC. O valor usado é o original da duplicata, sem acréscimos.")
                 import_mode = st.radio(
                     "Operação",
-                    ["Importação diária sem conciliação", "Conciliação semanal do relatório completo"],
+                    ["Conciliação diária", "Importar sem dar baixa"],
                     horizontal=True,
                     key="erp_import_mode",
                 )
-                weekly_reconciliation = import_mode == "Conciliação semanal do relatório completo"
-                if weekly_reconciliation:
-                    st.warning("Use esta opção somente com o relatório semanal completo. Títulos abertos que não aparecerem nele serão marcados como pagos.")
+                reconcile = import_mode == "Conciliação diária"
+                if reconcile:
+                    st.info("Use o relatório completo, com os vencidos de todos os clientes. Títulos em aberto que não aparecerem nele serão marcados como pagos. Boletos avulsos não são afetados.")
                 else:
-                    st.caption("A importação diária não encerra títulos ausentes. A conciliação semanal é uma operação separada.")
+                    st.caption("Para um arquivo incompleto, como o de um cliente só. Nenhum título ausente é marcado como pago.")
                 file_hash = __import__("hashlib").sha256(upload.getvalue() + b"\0cash-date-rule-v1").hexdigest()
-                reconciliation = core.preview_statement(importable, mapping, file_hash=file_hash, reconcile_missing=weekly_reconciliation, ignored_frame=cash_titles)
+                reconciliation = core.preview_statement(importable, mapping, file_hash=file_hash, reconcile_missing=reconcile, ignored_frame=cash_titles)
                 if reconciliation["duplicate"]:
-                    st.warning("Este arquivo já foi importado hoje. A importação diária não repetirá os registros; a conciliação semanal ainda pode ser feita com ele.")
+                    st.warning("Este arquivo já foi importado hoje. Os registros não serão repetidos, mas a conciliação ainda pode ser feita com ele.")
                 st.subheader("Conferência")
                 paid_value = sum(item["Valor"] for item in reconciliation["paid"])
                 preview_metrics = st.columns(6)
@@ -607,12 +607,12 @@ with tab_import:
                 preview_metrics[2].metric("Novos", len(reconciliation["added"]))
                 preview_metrics[3].metric("Atualizados", len(reconciliation["updated"]))
                 preview_metrics[4].metric("Reabertos", len(reconciliation["reopened"]))
-                preview_metrics[5].metric("Ausentes a baixar", f"{len(reconciliation['paid'])} · R$ {paid_value:,.2f}" if weekly_reconciliation else "Não aplicável")
+                preview_metrics[5].metric("Ausentes a baixar", f"{len(reconciliation['paid'])} · R$ {paid_value:,.2f}" if reconcile else "Não aplicável")
 
-                if weekly_reconciliation and reconciliation["paid"]:
+                if reconcile and reconciliation["paid"]:
                     st.markdown("**Títulos ausentes que serão marcados como pagos**")
                     st.dataframe(pd.DataFrame(reconciliation["paid"]), use_container_width=True, hide_index=True, column_config={"Valor": st.column_config.NumberColumn(format="R$ %.2f")})
-                elif weekly_reconciliation:
+                elif reconcile:
                     st.info("Nenhum título aberto ficará ausente nesta conciliação.")
 
                 with st.expander("Ver novos, atualizados e reabertos"):
@@ -623,19 +623,19 @@ with tab_import:
                         else:
                             st.caption("Nenhum.")
 
-                button_label = "Importar relatório sem conciliar" if not weekly_reconciliation else "Confirmar conciliação semanal"
-                can_import = not reconciliation["duplicate"] or weekly_reconciliation
+                button_label = "Confirmar conciliação diária" if reconcile else "Importar sem dar baixa"
+                can_import = not reconciliation["duplicate"] or reconcile
                 if st.button(button_label, type="primary", key="confirm_statement_import", disabled=not can_import):
                     cash_result = core.record_cash_titles(cash_titles)
                     result = core.import_statement(importable, mapping, upload.name, file_hash=file_hash, reconcile_missing=False)
-                    if weekly_reconciliation:
+                    if reconcile:
                         reconciled = core.reconcile_statement(importable, mapping, upload.name)
-                        st.success(f"Conciliação semanal concluída: {reconciled['checked']} títulos importáveis conferidos; {reconciled['paid']} ausentes marcados como pagos; {cash_result['excluded']} título(s) à vista separados.")
+                        st.success(f"Conciliação diária concluída: {reconciled['checked']} títulos conferidos; {result['added']} novos; {reconciled['paid']} ausentes marcados como pagos; {cash_result['excluded']} título(s) à vista separados.")
                         core.export_backup()
                     elif result["duplicate"]:
                         st.warning("Este arquivo já foi importado hoje; nenhuma alteração foi feita.")
                     else:
-                        st.success(f"Importação diária concluída sem baixar ausentes: {result['added']} novos, {result['updated']} atualizados, {result['reopened']} reabertos e {cash_result['excluded']} título(s) à vista separados.")
+                        st.success(f"Importação concluída sem dar baixa: {result['added']} novos, {result['updated']} atualizados, {result['reopened']} reabertos e {cash_result['excluded']} título(s) à vista separados.")
                         core.export_backup()
                     path = core.export_backup()
                     st.caption(f"Backup atualizado: {path}")
