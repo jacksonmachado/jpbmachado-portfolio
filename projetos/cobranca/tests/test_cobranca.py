@@ -99,18 +99,30 @@ class ImportAndReconciliationTests(CobrançaTestCase):
         self.assertEqual(result["added"], 1)
         self.assertEqual(self.invoice_row()["amount"], 1234.56)
 
-    def test_missing_columns_and_duplicate_invoice_numbers_are_rejected(self) -> None:
+    def test_missing_columns_and_identical_titles_are_rejected(self) -> None:
         frame = pd.DataFrame([("Cliente A", "DUP-001", TODAY, 50)], columns=list(COLUMNS.values()))
         with self.assertRaisesRegex(ValueError, "Colunas não encontradas"):
             core.import_statement(frame, {**COLUMNS, "amount": "Inexistente"}, "bad.xlsx", db_path=self.db)
 
         duplicates = pd.DataFrame(
-            [("Cliente A", "DUP-001", TODAY, 50), ("Cliente B", "DUP-001", TODAY, 75)],
+            [("Cliente A", "DUP-001", TODAY, 50), ("Cliente A", "DUP-001", TODAY, 75)],
             columns=list(COLUMNS.values()),
         )
-        with self.assertRaisesRegex(ValueError, "repetido"):
+        with self.assertRaisesRegex(ValueError, "Duplicata repetida"):
             core.import_statement(duplicates, COLUMNS, "bad.xlsx", db_path=self.db)
         self.assertTrue(core.invoices_frame(self.db).empty)
+
+    def test_same_number_is_kept_apart_by_customer_and_due_date(self) -> None:
+        rows = [
+            ("Cliente A", "DUP-001", TODAY, 50),
+            ("Cliente B", "DUP-001", TODAY, 75),
+            ("Cliente A", "DUP-001", TODAY - timedelta(days=30), 60),
+        ]
+        self.import_rows(rows)
+        frame = core.invoices_frame(self.db)
+        self.assertEqual(sorted(frame["amount"]), [50, 60, 75])
+        self.assertEqual(set(frame["source_invoice_number"]), {"DUP-001"})
+        self.assertEqual(frame["invoice_number"].nunique(), 3)
 
     def test_next_daily_statement_marks_missing_invoice_paid_and_keeps_present_open(self) -> None:
         self.import_rows([
@@ -194,9 +206,9 @@ class EmailsAndContactTests(CobrançaTestCase):
         self.assertIn("html", message.get_body(preferencelist=("html",)).get_content())
         self.assertTrue(any(part.get_content_maintype() == "image" for part in message.walk()))
 
-    def test_contact_sequence_obeys_intervals_and_maximum_of_three(self) -> None:
+    def test_contact_sequence_obeys_intervals_and_maximum_of_four(self) -> None:
         self.seed_invoice(days_overdue=0)
-        core.set_setting("email_intervals", [0, 2, 4], self.db)
+        core.set_setting("email_intervals", [0, 2, 4, 5], self.db)
         self.assertTrue(core.contact_due("DUP-001", self.db, TODAY))
         core.record_contact("DUP-001", 1, self.db, TODAY)
         self.assertFalse(core.contact_due("DUP-001", self.db, TODAY + timedelta(days=1)))
@@ -205,9 +217,12 @@ class EmailsAndContactTests(CobrançaTestCase):
             core.record_contact("DUP-001", 3, self.db, TODAY + timedelta(days=2))
         core.record_contact("DUP-001", 2, self.db, TODAY + timedelta(days=2))
         core.record_contact("DUP-001", 3, self.db, TODAY + timedelta(days=4))
+        self.assertFalse(core.contact_due("DUP-001", self.db, TODAY + timedelta(days=4)))
+        self.assertTrue(core.contact_due("DUP-001", self.db, TODAY + timedelta(days=5)))
+        core.record_contact("DUP-001", 4, self.db, TODAY + timedelta(days=5))
         self.assertFalse(core.contact_due("DUP-001", self.db, TODAY + timedelta(days=10)))
         with self.assertRaisesRegex(ValueError, "ordem"):
-            core.record_contact("DUP-001", 4, self.db, TODAY + timedelta(days=10))
+            core.record_contact("DUP-001", 5, self.db, TODAY + timedelta(days=10))
 
     def test_negative_process_flag_starts_on_fifth_day_regardless_of_email_count(self) -> None:
         self.import_rows([
@@ -564,21 +579,23 @@ class IndicatorsBackupAndSettingsTests(CobrançaTestCase):
         self.assertTrue(core.agreement_pdf_path(agreement_id, self.db).is_file())
 
     def test_monthly_and_annual_indicators_filter_by_relevant_event_dates(self) -> None:
-        previous_month_end = date(TODAY.year, TODAY.month, 1) - timedelta(days=1)
+        # Data fixa: com a data de hoje, o teste falharia no começo e no fim do mês.
+        reference = date(2026, 6, 15)
+        previous_month_end = date(reference.year, reference.month, 1) - timedelta(days=1)
         previous_month_date = previous_month_end.replace(day=min(10, previous_month_end.day))
         self.import_rows([
-            ("Cliente atual", "DUP-MES", TODAY - timedelta(days=2), 100),
+            ("Cliente atual", "DUP-MES", reference - timedelta(days=2), 100),
             ("Cliente anterior", "DUP-MES-ANT", previous_month_date, 200),
         ], file_hash="before-reconcile")
         self.import_rows(
-            [("Cliente atual", "DUP-MES", TODAY - timedelta(days=2), 100)],
-            import_date=TODAY + timedelta(days=1),
+            [("Cliente atual", "DUP-MES", reference - timedelta(days=2), 100)],
+            import_date=reference + timedelta(days=1),
             file_hash="after-reconcile",
         )
 
-        monthly = core.financial_indicators(self.db, TODAY, "Mensal", TODAY.year, TODAY.month)
-        annual = core.financial_indicators(self.db, TODAY, "Anual", TODAY.year)
-        previous_month = core.financial_indicators(self.db, TODAY, "Mensal", previous_month_date.year, previous_month_date.month)
+        monthly = core.financial_indicators(self.db, reference, "Mensal", reference.year, reference.month)
+        annual = core.financial_indicators(self.db, reference, "Anual", reference.year)
+        previous_month = core.financial_indicators(self.db, reference, "Mensal", previous_month_date.year, previous_month_date.month)
 
         self.assertEqual(monthly["overdue_open"], 100)
         self.assertEqual(monthly["overdue_paid"], 200)
@@ -588,32 +605,37 @@ class IndicatorsBackupAndSettingsTests(CobrançaTestCase):
         self.assertEqual(previous_month["overdue_paid"], 0)
 
     def test_operational_reports_apply_period_and_customer_filters(self) -> None:
+        due = TODAY - timedelta(days=20)
+        paid_on = TODAY + timedelta(days=1)
+        installment_due = TODAY + timedelta(days=3)
         previous_month_end = date(TODAY.year, TODAY.month, 1) - timedelta(days=1)
         previous_month_date = previous_month_end.replace(day=min(10, previous_month_end.day))
         self.import_rows([
-            ("Cliente A", "DUP-REP-1", TODAY - timedelta(days=20), 1000),
+            ("Cliente A", "DUP-REP-1", due, 1000),
             ("Cliente B", "DUP-REP-2", previous_month_date, 200),
         ], file_hash="reports-before")
         self.import_rows(
-            [("Cliente A", "DUP-REP-1", TODAY - timedelta(days=20), 1000)],
-            import_date=TODAY + timedelta(days=1),
+            [("Cliente A", "DUP-REP-1", due, 1000)],
+            import_date=paid_on,
             file_hash="reports-after",
         )
         core.update_customer_email("Cliente A", "financeiro@exemplo.com", self.db)
         core.record_contact("DUP-REP-1", 1, self.db, TODAY)
-        opened = core.build_report_data("Boletos em aberto", "Mensal", TODAY.year, TODAY.month, "Cliente A", self.db, TODAY)
-        aging = core.build_report_data("Atrasos por cliente", "Mensal", TODAY.year, TODAY.month, "Cliente A", self.db, TODAY)
+        opened = core.build_report_data("Boletos em aberto", "Mensal", due.year, due.month, "Cliente A", self.db, TODAY)
+        other_year = core.build_report_data("Boletos em aberto", "Mensal", due.year - 1, due.month, "Cliente A", self.db, TODAY)
+        aging = core.build_report_data("Atrasos por cliente", "Mensal", due.year, due.month, "Cliente A", self.db, TODAY)
         agreement_id, _ = core.save_client_negotiation(
-            "Cliente A", 0, [TODAY + timedelta(days=3)], as_of=TODAY,
+            "Cliente A", 0, [installment_due], as_of=TODAY,
             contact_name="Mariana", contact_phone="11999", contact_email="m@exemplo.com", db_path=self.db,
         )
 
-        paid = core.build_report_data("Boletos pagos", "Mensal", TODAY.year, TODAY.month, "Cliente B", self.db, TODAY + timedelta(days=1))
+        paid = core.build_report_data("Boletos pagos", "Mensal", paid_on.year, paid_on.month, "Cliente B", self.db, paid_on)
         deals = core.build_report_data("Negociações", "Anual", TODAY.year, customer="Cliente A", db_path=self.db, as_of=TODAY)
-        installments = core.build_report_data("Parcelas de acordos", "Mensal", TODAY.year, TODAY.month, "Cliente A", self.db, TODAY)
+        installments = core.build_report_data("Parcelas de acordos", "Mensal", installment_due.year, installment_due.month, "Cliente A", self.db, TODAY)
         contacts = core.build_report_data("Histórico de contatos", "Mensal", TODAY.year, TODAY.month, "Cliente A", self.db, TODAY)
 
         self.assertEqual(opened["Duplicata"].tolist(), ["DUP-REP-1"])
+        self.assertTrue(other_year.empty)
         self.assertEqual(paid["Duplicata"].tolist(), ["DUP-REP-2"])
         self.assertEqual(deals.iloc[0]["Boletos"], 1)
         self.assertEqual(installments["Tipo"].tolist(), ["Parcela"])
